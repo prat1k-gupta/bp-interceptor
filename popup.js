@@ -101,16 +101,52 @@ document.addEventListener('DOMContentLoaded', function() {
    * Handle clicks on the Create FS Interaction button
    * Passes the flow data to a dummy function
    */
-  document.getElementById('createFSBtn').addEventListener('click', function() {
-    chrome.storage.local.get(['flowData'], function(result) {
+  document.getElementById('createFSBtn').addEventListener('click', async function() {
+    const button = this;
+    const originalText = button.textContent;
+    const statusElement = document.getElementById('status');
+    const samplingExpIdInput = document.getElementById('samplingExpId');
+    const samplingExpId = samplingExpIdInput.value.trim();
+
+    // Validate sampling experience ID
+    if (!samplingExpId) {
+      statusElement.textContent = 'Please enter a Sampling Experience ID';
+      statusElement.style.color = '#F44336';
+      setTimeout(() => {
+        statusElement.textContent = '';
+        statusElement.style.color = '';
+      }, 5000);
+      return;
+    }
+
+    try {
+      // Show loading state
+      button.disabled = true;
+      button.textContent = 'Creating... Please wait';
+      statusElement.textContent = 'Creating FS Interaction...';
+
+      const result = await chrome.storage.local.get(['flowData']);
       if (result.flowData) {
-        createFSInteraction(result.flowData);
-        document.getElementById('status').textContent = 'FS Interaction creation initiated!';
-        setTimeout(() => {
-          document.getElementById('status').textContent = '';
-        }, 3000);
+        await createFSInteraction(result.flowData, samplingExpId);
+        statusElement.textContent = 'FS Interaction created successfully!';
+        statusElement.style.color = '#4CAF50'; // Green color for success
+        // Clear the input after successful creation
+        samplingExpIdInput.value = '';
       }
-    });
+    } catch (error) {
+      console.error('Error:', error);
+      statusElement.textContent = `Error: ${error.message || 'Failed to create FS Interaction'}`;
+      statusElement.style.color = '#F44336'; // Red color for error
+    } finally {
+      // Reset button state
+      button.disabled = false;
+      button.textContent = originalText;
+      // Clear success/error message after 5 seconds
+      setTimeout(() => {
+        statusElement.textContent = '';
+        statusElement.style.color = ''; // Reset color
+      }, 5000);
+    }
   });
   
   /**
@@ -136,7 +172,6 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('captureInfo').style.display = 'block';
         document.getElementById('lastUpdated').textContent = new Date(result.lastUpdated).toLocaleString();
         
-        // Try to extract flow ID
         try {
           const flowId = result.flowData._id || 
                           result.flowData.id || 
@@ -146,14 +181,17 @@ document.addEventListener('DOMContentLoaded', function() {
           document.getElementById('flowId').textContent = 'Unknown';
         }
         
-        // Show preview section
+        // Show preview section but keep it collapsed by default
         document.getElementById('jsonPreviewHeader').style.display = 'block';
-        document.getElementById('dataPreview').style.display = 'block';
+        document.getElementById('dataPreview').style.display = 'none';
         
-        // Ensure collapse icon is in correct state
-        document.querySelector('.collapse-icon').classList.remove('collapsed');
+        // Ensure collapse icon is in collapsed state
+        const collapseIcon = document.querySelector('.collapse-icon');
+        if (collapseIcon) {
+          collapseIcon.classList.add('collapsed');
+        }
         
-        // Format and display the preview
+        // Format and display the preview (but keep it hidden)
         try {
           const preview = JSON.stringify(result.flowData, null, 2);
           // Limit preview to first 2000 chars to avoid performance issues
@@ -168,8 +206,10 @@ document.addEventListener('DOMContentLoaded', function() {
           document.getElementById('dataPreview').textContent = 'Error formatting JSON data: ' + e.message;
         }
         
+        // Check sampling ID before enabling button
+        const samplingExpId = document.getElementById('samplingExpId');
+        document.getElementById('createFSBtn').disabled = !samplingExpId || !samplingExpId.value.trim();
         document.getElementById('copyJsonBtn').disabled = false;
-        document.getElementById('createFSBtn').disabled = false;
         document.getElementById('status-badge').textContent = 'Active';
         document.getElementById('status-badge').style.backgroundColor = '#4CAF50';
       } else {
@@ -205,6 +245,46 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     });
   }
+
+  // Create sampling experience ID input container
+  const inputContainer = document.createElement('div');
+  inputContainer.style.marginBottom = '10px';
+  inputContainer.style.marginTop = '10px';
+  
+  // Create label
+  const label = document.createElement('label');
+  label.textContent = 'Sampling Experience ID:';
+  label.style.display = 'block';
+  label.style.marginBottom = '5px';
+  label.style.fontWeight = 'bold';
+  
+  // Create input
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'samplingExpId';
+  input.placeholder = 'Enter Sampling Experience ID';
+  input.style.width = '100%';
+  input.style.padding = '8px';
+  input.style.border = '1px solid #D1D5DB';
+  input.style.borderRadius = '4px';
+  input.style.marginBottom = '10px';
+  
+  // Add input event listener to control button state
+  input.addEventListener('input', function() {
+    const createFSBtn = document.getElementById('createFSBtn');
+    createFSBtn.disabled = !this.value.trim();
+  });
+  
+  // Add elements to container
+  inputContainer.appendChild(label);
+  inputContainer.appendChild(input);
+  
+  // Insert before the create FS button
+  const createFSBtn = document.getElementById('createFSBtn');
+  createFSBtn.parentNode.insertBefore(inputContainer, createFSBtn);
+  
+  // Initially disable the create FS button
+  createFSBtn.disabled = true;
 });
 
 /**
@@ -230,12 +310,112 @@ function openTab(evt, tabName) {
   evt.currentTarget.classList.add('active');
 }
 
-/**
- * Dummy function for creating a Freestand Interaction
- * This function will be implemented by the user later
- * @param {Object} flowData - The flow data to use for creating the interaction
- */
-function createFSInteraction(flowData) {
-  console.log('Creating FS Interaction with flow data:', flowData);
-  // This is a dummy function that will be implemented by the user
+function parseToFsFormInput(flowData, samplingExpId) {
+  // Extract the main flow data
+  const flow = flowData.data;
+  
+  // Create the base structure
+  const formInput = {
+    "0": {
+      "json": {
+        "name": flow.name,
+        "digitalExperienceId": samplingExpId, // Use the provided sampling experience ID
+        "pages": [],
+        "termsAndConditions": [
+          {
+            "title": "Privacy Policy",
+            "text": flow.description || "By proceeding, you agree to our terms and conditions."
+          }
+        ],
+        "colors": {
+          "btn": {
+            "text": "#FFFFFF",
+            "background": "#052762"
+          },
+          "input": {
+            "text": "#000000",
+            "border": "#D1D5DB"
+          },
+          "text_primary": "#111827",
+          "text_secondary": "#6B7280"
+        },
+        "validTill": flow.updatedAt
+      }
+    }
+  };
+
+  // Group questions by type for better organization
+  const textQuestions = [];
+  const selectQuestions = [];
+
+  flow.questions.forEach((question, idx) => {
+    if (question.type === "question") {
+      // Handle text input questions
+      textQuestions.push({
+        type: "text",
+        subType: "short",
+        title: `${idx + 1}. ${question.name}`,
+        placeholder: question.example || `Enter ${question.name}`,
+        description: question.label || question.message.error || question.description || ""
+      });
+    } else if (question.type === "button" && question.options && question.options.length > 0) {
+      // Handle selection questions
+      selectQuestions.push({
+        type: "select",
+        subType: "single",
+        title: `${idx + 1}. ${question.name}`,
+        description: question.label || question.message.error || question.description || "",
+        options: question.options.map(opt => opt.value)
+      });
+    }
+  });
+
+  // Create pages structure
+  formInput[0].json.pages = [
+    {
+      title: "Text Questions",
+      description: "Please fill in the following questions",
+      questions: textQuestions
+    },
+    {
+      title: "Select Questions",
+      description: "Please select the following questions",
+      questions: selectQuestions,
+      nextBtnText: "Submit"
+    }
+  ];
+
+  console.log('Form input:', formInput);
+
+  return formInput;
+}
+
+async function createFSInteraction(flowData, samplingExpId) {
+  try {
+    console.log('Creating FS Interaction...');
+    console.log('Flow data:', flowData);
+    console.log('Sampling Experience ID:', samplingExpId);
+    // Parse the flow data into the required format
+    const formInput = parseToFsFormInput(flowData, samplingExpId);
+    
+    const url = 'http://localhost:3000/api/trpc/form.createFullForm?batch=1createFullForm';
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(formInput),
+    });
+
+    if (!response.ok) {
+      throw new Error(`API request failed with status ${response.status}`);
+    }
+
+    const data = await response.json();
+    console.log('Data:', data);
+    return data;
+  } catch (error) {
+    console.error('Error creating FS interaction:', error);
+    throw error;
+  }
 }
