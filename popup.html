@@ -88,37 +88,122 @@
       margin-top: 15px;
       margin-bottom: 5px;
     }
+    /* Collapsible header styling */
+    .collapsible-header {
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .collapsible-header:hover {
+      color: #4285f4;
+    }
+    .collapse-icon {
+      font-size: 12px;
+      transition: transform 0.3s;
+    }
+    .collapse-icon.collapsed {
+      transform: rotate(-90deg);
+    }
+    /* Tab styling */
+    .tabs {
+      overflow: hidden;
+      margin-top: 10px;
+      margin-bottom: 15px;
+      border-bottom: 1px solid #ccc;
+      display: flex;
+      justify-content: space-between;
+    }
+    .tab-button {
+      background-color: #f1f1f1;
+      border: none;
+      outline: none;
+      cursor: pointer;
+      padding: 10px 15px;
+      margin-right: 2px;
+      border-radius: 4px 4px 0 0;
+      transition: 0.3s;
+      font-size: 14px;
+      color: #333;
+    }
+    .tab-button:hover {
+      background-color: #ddd;
+    }
+    .tab-button.active {
+      background-color: #4285f4;
+      color: white;
+    }
+    .tab-content {
+      display: none;
+      padding-top: 10px;
+    }
+    .tab-content.active {
+      display: block;
+    }
+    /* Create FS Interaction button */
+    .create-fs-button {
+      background-color: #34a853;
+      width: 100%;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+    .create-fs-button:hover {
+      background-color: #2d9249;
+    }
   </style>
 </head>
 <body>
   <!-- Header with extension name and status badge -->
   <h2>BotPenguin API Interceptor <span class="badge" id="status-badge">Inactive</span></h2>
   
-  <!-- Capture status message area -->
-  <div id="captureStatus">No flow data captured yet.</div>
-  
-  <!-- Capture info section (hidden until data is captured) -->
-  <div class="capture-info" id="captureInfo" style="display: none;">
-    <div>Last Captured: <span id="lastUpdated">-</span></div>
-    <div>Flow ID: <span id="flowId">-</span></div>
-    <div>Flow Name: <span id="flowName">-</span></div>
+  <!-- Tab navigation -->
+  <div class="tabs">
+    <button class="tab-button active" id="createFlowTab">Create Flow on Freestand</button>
+    <button class="tab-button" id="tab2Button">Create Flow on BotPenguin</button>
   </div>
   
-  <!-- Auth token display section (hidden until token is captured) -->
-  <div class="token-info" id="tokenInfo" style="display: none;">
-    <div>Auth Token: <span id="authToken">-</span></div>
+  <!-- Create Flow Tab -->
+  <div id="createFlow" class="tab-content active">
+    <!-- Capture status message area -->
+    <div id="captureStatus">No flow data captured yet.</div>
+    
+    <!-- Capture info section (hidden until data is captured) -->
+    <div class="capture-info" id="captureInfo" style="display: none;">
+      <div>Last Captured: <span id="lastUpdated">-</span></div>
+      <div>Flow ID: <span id="flowId">-</span></div>
+      <div>Flow Name: <span id="flowName">-</span></div>
+    </div>
+    
+    <!-- Auth token display section (hidden until token is captured) -->
+    <div class="token-info" id="tokenInfo" style="display: none;">
+      <div>Auth Token: <span id="authToken">-</span></div>
+    </div>
+    
+    <!-- JSON preview section (hidden until data is captured) -->
+    <div class="section-header collapsible-header" id="jsonPreviewHeader" style="display: none;">
+      <span>Response Data Preview:</span>
+      <span class="collapse-icon">&#9660;</span>
+    </div>
+    <div class="flow-preview" id="dataPreview" style="display: none;">
+      <!-- Flow data preview will be added here -->
+    </div>
+    
+    <!-- Action buttons for copying data -->
+    <div class="actions">
+      <button id="copyJsonBtn" disabled>Copy JSON Data</button>
+      <button id="copyTokenBtn" disabled>Copy Token</button>
+    </div>
+    
+    <!-- Create FS Interaction button -->
+    <button id="createFSBtn" class="create-fs-button" disabled>Create FS Interaction</button>
   </div>
   
-  <!-- JSON preview section (hidden until data is captured) -->
-  <div class="section-header" id="jsonPreviewHeader" style="display: none;">Response Data Preview:</div>
-  <div class="flow-preview" id="dataPreview" style="display: none;">
-    <!-- Flow data preview will be added here -->
-  </div>
-  
-  <!-- Action buttons for copying data -->
-  <div class="actions">
-    <button id="copyJsonBtn" disabled>Copy JSON Data</button>
-    <button id="copyTokenBtn" disabled>Copy Token</button>
+  <!-- Tab 2 Content -->
+  <div id="tab2" class="tab-content">
+    <div style="text-align: center; padding: 40px 20px;">
+      <h3 style="color: #4285f4; margin-bottom: 15px;">Coming Soon!</h3>
+      <p style="color: #666;">New features are currently under development.</p>
+    </div>
   </div>
   
   <!-- Status message area for action feedback -->

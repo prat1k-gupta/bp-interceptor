@@ -9,8 +9,48 @@
  * @see https://developer.mozilla.org/en-US/docs/Web/API/Document/DOMContentLoaded_event
  */
 document.addEventListener('DOMContentLoaded', function() {
+  // Add CSS styling for disabled buttons
+  const style = document.createElement('style');
+  style.textContent = `
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      background-color: #cccccc;
+    }
+    
+    button:not(:disabled) {
+      opacity: 1;
+      cursor: pointer;
+    }
+  `;
+  document.head.appendChild(style);
+
   // Check if we have any flow data
   updateUI();
+
+  // Setup tab navigation
+  document.getElementById('createFlowTab').addEventListener('click', function(evt) {
+    openTab(evt, 'createFlow');
+  });
+  
+  document.getElementById('tab2Button').addEventListener('click', function(evt) {
+    openTab(evt, 'tab2');
+  });
+
+  // Setup collapsible functionality for data preview
+  document.getElementById('jsonPreviewHeader').addEventListener('click', function() {
+    const dataPreview = document.getElementById('dataPreview');
+    const collapseIcon = this.querySelector('.collapse-icon');
+    
+    // Toggle display of the data preview
+    if (dataPreview.style.display === 'none' || dataPreview.style.display === '') {
+      dataPreview.style.display = 'block';
+      collapseIcon.classList.remove('collapsed');
+    } else {
+      dataPreview.style.display = 'none';
+      collapseIcon.classList.add('collapsed');
+    }
+  });
 
   /**
    * Handle clicks on the Copy JSON button
@@ -58,6 +98,22 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   
   /**
+   * Handle clicks on the Create FS Interaction button
+   * Passes the flow data to a dummy function
+   */
+  document.getElementById('createFSBtn').addEventListener('click', function() {
+    chrome.storage.local.get(['flowData'], function(result) {
+      if (result.flowData) {
+        createFSInteraction(result.flowData);
+        document.getElementById('status').textContent = 'FS Interaction creation initiated!';
+        setTimeout(() => {
+          document.getElementById('status').textContent = '';
+        }, 3000);
+      }
+    });
+  });
+  
+  /**
    * Listen for storage changes to update the UI automatically
    * This ensures the popup always displays up-to-date information
    * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/onChanged
@@ -94,6 +150,9 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('jsonPreviewHeader').style.display = 'block';
         document.getElementById('dataPreview').style.display = 'block';
         
+        // Ensure collapse icon is in correct state
+        document.querySelector('.collapse-icon').classList.remove('collapsed');
+        
         // Format and display the preview
         try {
           const preview = JSON.stringify(result.flowData, null, 2);
@@ -110,6 +169,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         
         document.getElementById('copyJsonBtn').disabled = false;
+        document.getElementById('createFSBtn').disabled = false;
         document.getElementById('status-badge').textContent = 'Active';
         document.getElementById('status-badge').style.backgroundColor = '#4CAF50';
       } else {
@@ -117,7 +177,15 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('captureInfo').style.display = 'none';
         document.getElementById('jsonPreviewHeader').style.display = 'none';
         document.getElementById('dataPreview').style.display = 'none';
+        
+        // Reset collapse icon state
+        const collapseIcon = document.querySelector('.collapse-icon');
+        if (collapseIcon) {
+          collapseIcon.classList.remove('collapsed');
+        }
+        
         document.getElementById('copyJsonBtn').disabled = true;
+        document.getElementById('createFSBtn').disabled = true;
         document.getElementById('status-badge').textContent = 'Inactive';
         document.getElementById('status-badge').style.backgroundColor = '#F44336';
       }
@@ -138,3 +206,36 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 });
+
+/**
+ * Switch tabs in the popup
+ * @param {Event} evt - The event that triggered the tab switch
+ * @param {string} tabName - The ID of the tab to display
+ */
+function openTab(evt, tabName) {
+  // Hide all tab content
+  var tabContents = document.getElementsByClassName('tab-content');
+  for (var i = 0; i < tabContents.length; i++) {
+    tabContents[i].classList.remove('active');
+  }
+
+  // Remove 'active' class from all tab buttons
+  var tabButtons = document.getElementsByClassName('tab-button');
+  for (var i = 0; i < tabButtons.length; i++) {
+    tabButtons[i].classList.remove('active');
+  }
+
+  // Show the selected tab content and mark the button as active
+  document.getElementById(tabName).classList.add('active');
+  evt.currentTarget.classList.add('active');
+}
+
+/**
+ * Dummy function for creating a Freestand Interaction
+ * This function will be implemented by the user later
+ * @param {Object} flowData - The flow data to use for creating the interaction
+ */
+function createFSInteraction(flowData) {
+  console.log('Creating FS Interaction with flow data:', flowData);
+  // This is a dummy function that will be implemented by the user
+}

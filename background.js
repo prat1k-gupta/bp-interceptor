@@ -29,7 +29,7 @@ chrome.runtime.onInstalled.addListener(() => {
  */
 chrome.webRequest.onSendHeaders.addListener(
   function(details) {
-    console.log("Capturing token", details.url);
+    // console.log("Capturing token", details.url);
     if (details.url.includes('api.v7.botpenguin.com')) {
       // Extract the Authorization header
       const authHeader = details.requestHeaders.find(
@@ -52,7 +52,7 @@ chrome.webRequest.onSendHeaders.addListener(
  */
 chrome.webRequest.onBeforeRequest.addListener(
   function(details) {
-    console.log("Capturing request", details.url);
+    // console.log("Capturing request", details.url);
     // Only process original XHR requests from the website, not our extension's requests
     if (details.type !== 'xmlhttprequest' || details.initiator?.includes('chrome-extension')) {
       return { cancel: false };
