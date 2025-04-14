@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>BotPenguin API Interceptor</title>
+  <style>
+    /* Main container styling */
+    body {
+      width: 350px;
+      padding: 15px;
+      font-family: Arial, sans-serif;
+      max-height: 500px;
+      overflow-y: auto;
+    }
+    /* Header styling with flex layout for badge */
+    h2 {
+      margin-top: 0;
+      color: #333;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    /* Button styling with hover effect */
+    button {
+      background-color: #4285f4;
+      color: white;
+      border: none;
+      padding: 10px 15px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      margin-top: 10px;
+    }
+    button:hover {
+      background-color: #3367d6;
+    }
+    /* Status message styling */
+    #status {
+      margin-top: 15px;
+      color: #666;
+      font-weight: bold;
+    }
+    /* Capture info box styling */
+    .capture-info {
+      margin-top: 10px;
+      padding: 10px;
+      background-color: #f5f5f5;
+      border-radius: 4px;
+    }
+    /* Token display box styling */
+    .token-info {
+      font-size: 12px;
+      margin-top: 15px;
+      padding: 8px;
+      background-color: #f8f8f8;
+      border-radius: 4px;
+      border: 1px solid #ddd;
+      word-break: break-all;
+    }
+    /* JSON preview styling with scrolling */
+    .flow-preview {
+      margin-top: 15px;
+      max-height: 250px;
+      overflow-y: auto;
+      background-color: #f8f8f8;
+      border-radius: 4px;
+      border: 1px solid #ddd;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+    /* Button container styling */
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+    /* Status badge styling */
+    .badge {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 10px;
+      background-color: #4CAF50;
+      color: white;
+    }
+    /* Section header styling */
+    .section-header {
+      font-weight: bold;
+      margin-top: 15px;
+      margin-bottom: 5px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header with extension name and status badge -->
+  <h2>BotPenguin API Interceptor <span class="badge" id="status-badge">Inactive</span></h2>
+  
+  <!-- Capture status message area -->
+  <div id="captureStatus">No flow data captured yet.</div>
+  
+  <!-- Capture info section (hidden until data is captured) -->
+  <div class="capture-info" id="captureInfo" style="display: none;">
+    <div>Last Captured: <span id="lastUpdated">-</span></div>
+    <div>Flow ID: <span id="flowId">-</span></div>
+    <div>Flow Name: <span id="flowName">-</span></div>
+  </div>
+  
+  <!-- Auth token display section (hidden until token is captured) -->
+  <div class="token-info" id="tokenInfo" style="display: none;">
+    <div>Auth Token: <span id="authToken">-</span></div>
+  </div>
+  
+  <!-- JSON preview section (hidden until data is captured) -->
+  <div class="section-header" id="jsonPreviewHeader" style="display: none;">Response Data Preview:</div>
+  <div class="flow-preview" id="dataPreview" style="display: none;">
+    <!-- Flow data preview will be added here -->
+  </div>
+  
+  <!-- Action buttons for copying data -->
+  <div class="actions">
+    <button id="copyJsonBtn" disabled>Copy JSON Data</button>
+    <button id="copyTokenBtn" disabled>Copy Token</button>
+  </div>
+  
+  <!-- Status message area for action feedback -->
+  <div id="status"></div>
+  
+  <!-- Include the popup JavaScript -->
+  <script src="popup.js"></script>
+</body>
+</html>
