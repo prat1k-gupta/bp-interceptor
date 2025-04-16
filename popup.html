@@ -150,6 +150,33 @@
     .create-fs-button:hover {
       background-color: #2d9249;
     }
+    
+    /* Input field styling */
+    .input-field {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    
+    .input-field:focus {
+      border-color: #4285f4;
+      outline: none;
+    }
+    
+    /* Create CQR button */
+    .create-cqr-button {
+      background-color: #4285f4;
+      width: 100%;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+    .create-cqr-button:hover {
+      background-color: #3367d6;
+    }
   </style>
 </head>
 <body>
@@ -200,9 +227,13 @@
   
   <!-- Tab 2 Content -->
   <div id="tab2" class="tab-content">
-    <div style="text-align: center; padding: 40px 20px;">
-      <h3 style="color: #4285f4; margin-bottom: 15px;">Coming Soon!</h3>
-      <p style="color: #666;">New features are currently under development.</p>
+    <div style="padding: 20px;">
+      <h3 style="color: #4285f4; margin-bottom: 15px;">Create CQR APIs</h3>
+      <div>
+        <input type="text" id="interactionId" class="input-field" placeholder="Enter FS Interaction ID">
+        <button id="createCQRBtn" class="create-cqr-button">Create CQR APIs</button>
+      </div>
+      <div id="cqrStatus" style="margin-top: 15px; color: #666;"></div>
     </div>
   </div>
   

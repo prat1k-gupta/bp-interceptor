@@ -150,6 +150,68 @@ document.addEventListener('DOMContentLoaded', function() {
   });
   
   /**
+   * Handle clicks on the Create CQR APIs button
+   * Passes the interaction ID to the dummy function
+   */
+  document.getElementById('createCQRBtn').addEventListener('click', async function() {
+    const button = this;
+    const originalText = button.textContent;
+    const statusElement = document.getElementById('cqrStatus');
+    const interactionId = document.getElementById('interactionId').value.trim();
+
+    // Validate interaction ID
+    if (!interactionId) {
+      statusElement.textContent = 'Please enter an Interaction ID';
+      statusElement.style.color = '#F44336';
+      setTimeout(() => {
+        statusElement.textContent = '';
+        statusElement.style.color = '';
+      }, 5000);
+      return;
+    }
+
+    try {
+      // Show loading state
+      button.disabled = true;
+      button.textContent = 'Creating... Please wait';
+      statusElement.textContent = 'Creating CQR APIs...';
+
+      const result = await createCQRAPIs(interactionId);
+      
+      // Create a detailed status message
+      const statusMessage = document.createElement('div');
+      statusMessage.innerHTML = `
+        <div style="margin-bottom: 8px;">${result.message}</div>
+        <div style="font-size: 0.9em; color: #666;">
+          Created: ${result.stats.totalApisCreated} APIs<br>
+          Failed: ${result.stats.totalApisFailed} APIs<br>
+          Updated: ${result.stats.totalApisUpdated} APIs
+        </div>
+      `;
+      
+      statusElement.innerHTML = '';
+      statusElement.appendChild(statusMessage);
+      statusElement.style.color = result.stats.totalApisFailed > 0 ? '#FFA500' : '#4CAF50';
+
+      // Clear the input after successful creation
+      document.getElementById('interactionId').value = '';
+    } catch (error) {
+      console.error('Error:', error);
+      statusElement.textContent = `Error: ${error.message}`;
+      statusElement.style.color = '#F44336'; // Red color for error
+    } finally {
+      // Reset button state
+      button.disabled = false;
+      button.textContent = originalText;
+      // Clear success/error message after 8 seconds
+      setTimeout(() => {
+        statusElement.textContent = '';
+        statusElement.style.color = ''; // Reset color
+      }, 8000);
+    }
+  });
+  
+  /**
    * Listen for storage changes to update the UI automatically
    * This ensures the popup always displays up-to-date information
    * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/storage/onChanged
@@ -173,13 +235,16 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('lastUpdated').textContent = new Date(result.lastUpdated).toLocaleString();
         
         try {
-          const flowId = result.flowData._id || 
-                          result.flowData.id || 
+          const flowId = result.flowData.data._id || 
+                          result.flowData.data.id || 
                           'Unknown';
           document.getElementById('flowId').textContent = flowId;
         } catch (e) {
           document.getElementById('flowId').textContent = 'Unknown';
         }
+
+        //flow name 
+        document.getElementById('flowName').textContent = result.flowData.data.name || 'Unknown';
         
         // Show preview section but keep it collapsed by default
         document.getElementById('jsonPreviewHeader').style.display = 'block';
@@ -310,6 +375,35 @@ function openTab(evt, tabName) {
   evt.currentTarget.classList.add('active');
 }
 
+/**
+ * Truncates a string to a maximum length while preserving start and end parts
+ * @param {string} str - The string to truncate
+ * @param {number} maxLength - Maximum length of the resulting string
+ * @param {number} startChars - Number of characters to keep from start
+ * @param {number} endChars - Number of characters to keep from end
+ * @returns {string} Truncated string
+ */
+function truncateString(str, maxLength = 100, startChars = 40, endChars = 40) {
+  if (!str) return "";
+  if (str.length <= maxLength) return str;
+  
+  const separator = "...";
+  const separatorLength = separator.length;
+  
+  // Adjust start and end chars if they're too large
+  const totalPreservedChars = startChars + endChars + separatorLength;
+  if (totalPreservedChars > maxLength) {
+    const availableChars = maxLength - separatorLength;
+    startChars = Math.floor(availableChars / 2);
+    endChars = availableChars - startChars;
+  }
+  
+  const startStr = str.slice(0, startChars);
+  const endStr = str.slice(-endChars);
+  
+  return `${startStr}${separator}${endStr}`;
+}
+
 function parseToFsFormInput(flowData, samplingExpId) {
   // Extract the main flow data
   const flow = flowData.data;
@@ -349,12 +443,14 @@ function parseToFsFormInput(flowData, samplingExpId) {
   const selectQuestions = [];
 
   flow.questions.forEach((question, idx) => {
+    const truncatedLabel = truncateString(question.label || question.message?.error || question.description || "");
+    
     if (question.type === "question") {
       // Handle text input questions
       textQuestions.push({
         type: "text",
         subType: "short",
-        title: `${idx + 1}. ${question.name}`,
+        title: `${truncatedLabel}`,
         placeholder: question.example || `Enter ${question.name}`,
         description: question.label || question.message.error || question.description || ""
       });
@@ -363,7 +459,7 @@ function parseToFsFormInput(flowData, samplingExpId) {
       selectQuestions.push({
         type: "select",
         subType: "single",
-        title: `${idx + 1}. ${question.name}`,
+        title: `${truncatedLabel}`,
         description: question.label || question.message.error || question.description || "",
         options: question.options.map(opt => opt.value)
       });
@@ -398,7 +494,7 @@ async function createFSInteraction(flowData, samplingExpId) {
     // Parse the flow data into the required format
     const formInput = parseToFsFormInput(flowData, samplingExpId);
     
-    const url = 'http://localhost:3000/api/trpc/form.createFullForm?batch=1createFullForm';
+    const url = 'http://localhost:3000/api/trpc/form.createInteractionFromBP?batch=createInteractionFromBP';
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -419,3 +515,59 @@ async function createFSInteraction(flowData, samplingExpId) {
     throw error;
   }
 }
+
+/**
+ * Creates CQR APIs for a given interaction ID
+ * @param {string} interactionId - The ID of the interaction
+ * @returns {Promise} A promise that resolves when the APIs are created
+ */
+async function createCQRAPIs(interactionId) {
+  const url = `http://localhost:3000/api/trpc/form.createBotPenguinApis?batch=1createBotPenguinApis`;
+
+  try {
+    const authToken = await chrome.storage.local.get(['authToken']);
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        "0": {
+          "json": {
+            "interactionId": interactionId,
+            "authToken": authToken.authToken.replace("Bearer ", "")
+          }
+        }
+      })
+    });
+
+    const data = await response.json();
+
+    console.log('API Response:', data);
+    
+    if (data.length > 0 && data[0]?.error?.json?.message) {
+      const errorMessage = data[0].error.json.message;
+      console.log('Error message:', errorMessage);
+      if (!response.ok) {
+        throw new Error(errorMessage);
+      } 
+    }
+
+    // Check if we have a successful result
+    if (data.length > 0) {
+      const stats = data[0].result.data.json.result;
+      return {
+        success: true,
+        message: `Successfully created ${stats.totalApisCreated} APIs. ${stats.totalApisFailed ? `Failed to create ${stats.totalApisFailed} APIs.` : `Updated ${stats.totalApisUpdated} APIs.`}`,
+        stats
+      };
+    } else {
+      throw new Error('Invalid response format from server');
+    }
+  } catch (error) {
+    console.error('Error creating CQR APIs:', error);
+    throw error;
+  }
+}
+
+
