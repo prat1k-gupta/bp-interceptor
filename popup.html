@@ -187,6 +187,7 @@
   <div class="tabs">
     <button class="tab-button active" id="createFlowTab">Create Flow on Freestand</button>
     <button class="tab-button" id="tab2Button">Create CQR APIs on BotPenguin</button>
+    <button class="tab-button" id="updateInteractionTab">Update Interaction</button>
   </div>
   
   <!-- Create Flow Tab -->
@@ -230,10 +231,23 @@
     <div style="padding: 20px;">
       <h3 style="color: #4285f4; margin-bottom: 15px;">Create CQR APIs</h3>
       <div>
-        <input type="text" id="interactionId" class="input-field" placeholder="Enter FS Interaction ID">
+        <label style="display: block; margin-bottom: 5px; font-weight: bold;">Freestand Interaction ID for CQR Creation:</label>
+        <input type="text" id="interactionId" class="input-field" placeholder="Enter Freestand Interaction ID to create CQR APIs">
         <button id="createCQRBtn" class="create-cqr-button">Create CQR APIs</button>
       </div>
       <div id="cqrStatus" style="margin-top: 15px; color: #666;"></div>
+    </div>
+  </div>
+  
+  <!-- Update Interaction Tab -->
+  <div id="updateInteraction" class="tab-content">
+    <div style="padding: 20px;">
+      <h3 style="color: #4285f4; margin-bottom: 15px;">Update Interaction</h3>
+      <div>
+        <input type="text" id="updateInteractionId" class="input-field" placeholder="Enter Interaction ID to Update">
+        <button id="updateInteractionBtn" class="create-fs-button">Update Interaction</button>
+      </div>
+      <div id="updateStatus" style="margin-top: 15px; color: #666;"></div>
     </div>
   </div>
   

@@ -37,6 +37,11 @@ document.addEventListener('DOMContentLoaded', function() {
     openTab(evt, 'tab2');
   });
 
+  // Add event listener for update interaction tab
+  document.getElementById('updateInteractionTab').addEventListener('click', function(evt) {
+    openTab(evt, 'updateInteraction');
+  });
+
   // Setup collapsible functionality for data preview
   document.getElementById('jsonPreviewHeader').addEventListener('click', function() {
     const dataPreview = document.getElementById('dataPreview');
@@ -350,6 +355,67 @@ document.addEventListener('DOMContentLoaded', function() {
   
   // Initially disable the create FS button
   createFSBtn.disabled = true;
+
+  // Add event listener for update interaction button
+  document.getElementById('updateInteractionBtn').addEventListener('click', async function() {
+    const button = this;
+    const originalText = button.textContent;
+    const statusElement = document.getElementById('updateStatus');
+    const interactionIdInput = document.getElementById('updateInteractionId');
+    const interactionId = interactionIdInput.value.trim();
+
+    // Validate interaction ID
+    if (!interactionId) {
+      statusElement.textContent = 'Please enter an Interaction ID';
+      statusElement.style.color = '#F44336';
+      setTimeout(() => {
+        statusElement.textContent = '';
+        statusElement.style.color = '';
+      }, 5000);
+      return;
+    }
+
+    try {
+      // Show loading state
+      button.disabled = true;
+      button.textContent = 'Updating... Please wait';
+      statusElement.textContent = 'Updating interaction...';
+
+      const result = await chrome.storage.local.get(['flowData']);
+      if (result.flowData) {
+        const updateResult = await updateInteraction(interactionId, result.flowData);
+        statusElement.textContent = updateResult.message;
+        statusElement.style.color = updateResult.success ? '#4CAF50' : '#F44336';
+        // Clear the input after successful update
+        interactionIdInput.value = '';
+      } else {
+        throw new Error('No flow data available to update with');
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      statusElement.textContent = `Error: ${error.message || 'Failed to update interaction'}`;
+      statusElement.style.color = '#F44336';
+    } finally {
+      // Reset button state
+      button.disabled = false;
+      button.textContent = originalText;
+      // Clear success/error message after 5 seconds
+      setTimeout(() => {
+        statusElement.textContent = '';
+        statusElement.style.color = '';
+      }, 5000);
+    }
+  });
+  
+  // Add input event listener to control update button state
+  const updateInput = document.getElementById('updateInteractionId');
+  updateInput.addEventListener('input', function() {
+    const updateBtn = document.getElementById('updateInteractionBtn');
+    updateBtn.disabled = !this.value.trim();
+  });
+  
+  // Initially disable the update button
+  document.getElementById('updateInteractionBtn').disabled = true;
 });
 
 /**
@@ -566,6 +632,61 @@ async function createCQRAPIs(interactionId) {
     }
   } catch (error) {
     console.error('Error creating CQR APIs:', error);
+    throw error;
+  }
+}
+
+/**
+ * Updates an existing interaction with new flow data
+ * @param {string} interactionId - The ID of the interaction to update
+ * @param {Object} flowData - The flow data to update with
+ * @returns {Promise} A promise that resolves when the interaction is updated
+ */
+async function updateInteraction(interactionId, flowData) {
+  try {
+    console.log('Updating interaction...');
+    console.log('Interaction ID:', interactionId);
+    console.log('Flow data:', flowData);
+    
+    // Parse the flow data into the required format
+    const formInput = parseToFsFormInput(flowData, ''); // Empty sampling ID as it's an update
+
+    console.log('Form input:', formInput[0].json.pages);
+    
+    const url = 'http://localhost:3000/api/trpc/form.updateInteractionFromBP?batch=1updateInteractionFromBP';
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        "0": {
+          "json": {
+            pages: formInput[0].json.pages,
+            interactionId: interactionId
+          }
+        }
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`API request failed with status ${response.status}`);
+    }
+
+    const data = await response.json();
+    console.log('Update response:', data);
+    if (data.length > 0) {
+      const stats = data[0].result.data.json.result;
+      return {
+        success: true,
+        message: `Successfully updated interaction. ${stats.totalPagesCreated} pages created. ${stats.totalQuestionsCreated} questions created.`,
+        stats
+      };
+    } else {
+      throw new Error('Invalid response format from server');
+    }
+  } catch (error) {
+    console.error('Error updating interaction:', error);
     throw error;
   }
 }
