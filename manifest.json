@@ -10,12 +10,17 @@
     "http://localhost:3000/*",
     "*://*.freestand.in/*"
   ],
+  "icons": {
+    "16": "images/penguin_gift_icon_16x16.png",
+    "48": "images/penguin_gift_icon_48x48.png",
+    "128": "images/penguin_gift_icon_128x128.png"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "images/icon16.png",
-      "48": "images/icon48.png",
-      "128": "images/icon128.png"
+      "16": "images/penguin_gift_icon_16x16.png",
+      "48": "images/penguin_gift_icon_48x48.png",
+      "128": "images/penguin_gift_icon_128x128.png"
     }
   },
   "background": {

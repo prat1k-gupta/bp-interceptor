@@ -325,9 +325,21 @@ document.addEventListener('DOMContentLoaded', function() {
         const maskedToken = token.substring(0, 8) + '...' + token.substring(token.length - 5);
         document.getElementById('authToken').textContent = maskedToken;
         document.getElementById('copyTokenBtn').disabled = false;
+
+        //show status badge as active
+        const statusBadge = document.getElementById('status-badge');
+        statusBadge.textContent = 'Active';
+        statusBadge.classList.add('active');
+        statusBadge.classList.remove('inactive');
       } else {
         document.getElementById('tokenInfo').style.display = 'none';
         document.getElementById('copyTokenBtn').disabled = true;
+
+        //show status badge as inactive
+        const statusBadge = document.getElementById('status-badge');
+        statusBadge.textContent = 'Inactive';
+        statusBadge.classList.add('inactive');
+        statusBadge.classList.remove('active');
       }
     });
   }
