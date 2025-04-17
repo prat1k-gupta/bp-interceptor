@@ -1,24 +1,31 @@
 <!DOCTYPE html>
 <html>
+
 <head>
-  <title>BotPenguin API Interceptor</title>
+  <title>Freestand X BotPenguin</title>
   <style>
     /* Main container styling */
     body {
       width: 350px;
-      padding: 15px;
+      padding: 15px 10px;
       font-family: Arial, sans-serif;
-      max-height: 500px;
+      max-height: 460px;
       overflow-y: auto;
+      margin: 0;
+      font-size: 13px;
     }
+
     /* Header styling with flex layout for badge */
     h2 {
       margin-top: 0;
+      margin-bottom: 8px;
+      font-size: 17px;
       color: #333;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }
+
     /* Button styling with hover effect */
     button {
       background-color: #4285f4;
@@ -30,15 +37,18 @@
       font-size: 14px;
       margin-top: 10px;
     }
+
     button:hover {
       background-color: #3367d6;
     }
+
     /* Status message styling */
     #status {
       margin-top: 15px;
       color: #666;
       font-weight: bold;
     }
+
     /* Capture info box styling */
     .capture-info {
       margin-top: 10px;
@@ -46,6 +56,7 @@
       background-color: #f5f5f5;
       border-radius: 4px;
     }
+
     /* Token display box styling */
     .token-info {
       font-size: 12px;
@@ -56,38 +67,84 @@
       border: 1px solid #ddd;
       word-break: break-all;
     }
+
     /* JSON preview styling with scrolling */
     .flow-preview {
       margin-top: 15px;
-      max-height: 250px;
+      max-height: 150px;
       overflow-y: auto;
       background-color: #f8f8f8;
       border-radius: 4px;
       border: 1px solid #ddd;
-      padding: 10px;
+      padding: 8px;
       font-family: monospace;
-      font-size: 12px;
+      font-size: 11px;
       white-space: pre-wrap;
     }
+
     /* Button container styling */
     .actions {
       display: flex;
       gap: 10px;
     }
+
     /* Status badge styling */
     .badge {
-      font-size: 12px;
-      padding: 4px 8px;
-      border-radius: 10px;
-      background-color: #4CAF50;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 12px;
       color: white;
+      font-weight: 600;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.3s ease;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
     }
+    
+    /* Active badge styling */
+    .badge.active {
+      background: linear-gradient(to right, #2ecc71, #26c066);
+    }
+    
+    /* Inactive badge styling */
+    .badge.inactive {
+      background: linear-gradient(to right, #F44336, #D32F2F);
+    }
+    
+    .badge::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background-color: rgba(255, 255, 255, 0.9);
+      border-radius: 50%;
+      margin-right: 5px;
+      animation: pulse 1.5s infinite;
+    }
+    
+    @keyframes pulse {
+      0% { opacity: 0.5; }
+      50% { opacity: 1; }
+      100% { opacity: 0.5; }
+    }
+    
+    .badge:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.2);
+    }
+
     /* Section header styling */
     .section-header {
       font-weight: bold;
       margin-top: 15px;
       margin-bottom: 5px;
     }
+
     /* Collapsible header styling */
     .collapsible-header {
       cursor: pointer;
@@ -95,51 +152,61 @@
       justify-content: space-between;
       align-items: center;
     }
+
     .collapsible-header:hover {
       color: #4285f4;
     }
+
     .collapse-icon {
       font-size: 12px;
       transition: transform 0.3s;
     }
+
     .collapse-icon.collapsed {
       transform: rotate(-90deg);
     }
+
     /* Tab styling */
     .tabs {
       overflow: hidden;
-      margin-top: 10px;
-      margin-bottom: 15px;
+      margin-top: 4px;
+      margin-bottom: 8px;
       border-bottom: 1px solid #ccc;
       display: flex;
       justify-content: space-between;
     }
+
     .tab-button {
       background-color: #f1f1f1;
       border: none;
       outline: none;
       cursor: pointer;
-      padding: 10px 15px;
+      padding: 7px 10px;
       margin-right: 2px;
       border-radius: 4px 4px 0 0;
       transition: 0.3s;
-      font-size: 14px;
+      font-size: 13px;
       color: #333;
     }
+
     .tab-button:hover {
       background-color: #ddd;
     }
+
     .tab-button.active {
       background-color: #4285f4;
       color: white;
     }
+
     .tab-content {
       display: none;
-      padding-top: 10px;
+      padding-top: 8px;
     }
+
     .tab-content.active {
       display: block;
     }
+
     /* Create FS Interaction button */
     .create-fs-button {
       background-color: #34a853;
@@ -147,127 +214,511 @@
       margin-top: 5px;
       font-weight: bold;
     }
+
     .create-fs-button:hover {
       background-color: #2d9249;
     }
-    
+
     /* Input field styling */
     .input-field {
       width: 100%;
-      padding: 10px;
+      padding: 8px 10px;
       margin: 10px 0;
       border: 1px solid #ddd;
       border-radius: 4px;
-      font-size: 14px;
+      font-size: 13px;
       box-sizing: border-box;
     }
-    
+
     .input-field:focus {
       border-color: #4285f4;
       outline: none;
     }
-    
+
     /* Create CQR button */
     .create-cqr-button {
-      background-color: #4285f4;
-      width: 100%;
+      margin-top: 10px;
+      padding: 8px;
+      font-size: 13px;
+    }
+
+    /* Add these new styles to your existing style section */
+    .flow-info-box {
+      background-color: #f0f7ff;
+      border-left: 4px solid #4285f4;
+      padding: 10px;
+      border-radius: 4px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .flow-label {
+      font-weight: bold;
+      color: #333;
+      font-size: 14px;
+      margin-bottom: 5px;
+    }
+
+    .flow-value {
+      font-size: 13px;
+      color: #1a73e8;
+      word-break: break-word;
+    }
+
+    .steps-container {
+      background-color: #f9f9f9;
+      border-radius: 6px;
+      padding: 8px 8px 8px 25px;
+      margin: 10px 0;
+      border: 1px solid #eee;
+    }
+
+    .steps-list {
+      margin: 0;
+      padding: 0;
+    }
+
+    .steps-list li {
+      margin-bottom: 6px;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .steps-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    .update-form {
+      margin-top: 20px;
+    }
+
+    .update-button {
+      padding: 8px;
+      margin-top: 8px;
+    }
+
+    .status-message {
       margin-top: 15px;
+      color: #666;
+      padding: 8px 0;
+      font-size: 14px;
+    }
+
+    /* Updated styles for the Create Flow tab */
+    .status-banner {
+      background-color: #f5f7fa;
+      padding: 7px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-weight: 500;
+      color: #444;
+      text-align: center;
+      border: 1px solid #e0e4ea;
+      font-size: 13px;
+    }
+
+    .info-panel {
+      background-color: #f0f7ff;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      border: 1px solid #e6eef7;
+    }
+
+    .info-header {
+      font-weight: bold;
+      font-size: 13px;
+      color: #1a73e8;
+      margin-bottom: 5px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #e6eef7;
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 4px;
+      line-height: 1.4;
+    }
+
+    .info-label {
+      font-weight: 500;
+      color: #555;
+    }
+
+    .info-value {
+      font-family: 'Roboto Mono', monospace;
+      color: #1e293b;
+      word-break: break-all;
+    }
+
+    .token-container {
+      background-color: #f9f9f9;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      border: 1px solid #eee;
+    }
+
+    .token-display {
+      background-color: #f1f5f9;
+      padding: 8px;
+      border-radius: 4px;
+      margin-top: 6px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .token-value {
+      font-family: monospace;
+      font-size: 11px;
+      margin-top: 3px;
+      word-break: break-all;
+      color: #334155;
+    }
+
+    .collapsible-panel {
+      margin: 0px 0;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 8px;
+      margin: 5px 0;
+    }
+
+    .action-button {
+      padding: 7px 10px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s ease;
+    }
+
+    .action-button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .primary-button {
+      background-color: #1a73e8;
+      color: white;
+      flex: 1;
+    }
+
+    .primary-button:hover:not(:disabled) {
+      background-color: #0d62c9;
+    }
+
+    .secondary-button {
+      background-color: #f1f3f4;
+      color: #3c4043;
+      border: 1px solid #dadce0;
+      flex: 1;
+    }
+
+    .secondary-button:hover:not(:disabled) {
+      background-color: #e8eaed;
+    }
+
+    .full-width-button {
+      width: 100%;
+      background-color: #34a853;
+      color: white;
+      padding: 10px;
+      font-weight: bold;
+      margin-top: 6px;
+      margin-bottom: 0;
+      font-size: 14px;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    .full-width-button:hover:not(:disabled) {
+      background-color: #2d9249;
+    }
+
+    .input-container {
+      margin: 6px 0;
+    }
+
+    .input-label {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 500;
+      color: #333;
+    }
+
+    .modern-input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #dadce0;
+      border-radius: 4px;
+      font-size: 13px;
+      box-sizing: border-box;
+      transition: border 0.2s;
+    }
+
+    .modern-input:focus {
+      border-color: #1a73e8;
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.1);
+    }
+
+    /* More compact styling for tab content containers */
+    #createFlow>div,
+    #tab2>div,
+    #updateInteraction>div {
+      padding: 8px !important;
+    }
+
+    /* Make the collapsible content more compact */
+    .section-header.collapsible-header {
+      padding: 0px 0;
+      font-size: 13px;
+    }
+
+    /* Tab adjustments */
+    .tab-button.active {
       font-weight: bold;
     }
-    .create-cqr-button:hover {
-      background-color: #3367d6;
+
+    /* Fixed bottom container for important controls */
+    .fixed-bottom-controls {
+      position: sticky;
+      bottom: 0;
+      background: white;
+      padding-top: 5px;
+      border-top: 1px solid #e6eef7;
+      margin-top: 6px;
+      z-index: 100;
+      padding-bottom: 2px;
+      box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.03);
+    }
+
+    /* Updated styles for more compact Flow Details */
+    .info-header-with-tag {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+      font-size: 13px;
+      color: #1a73e8;
+      margin-bottom: 5px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid #e6eef7;
+    }
+
+    .timestamp-tag {
+      font-size: 11px;
+      background-color: #f0f4f8;
+      color: #5f6368;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: normal;
+      border: 1px solid #e0e4ea;
+      white-space: nowrap;
+    }
+
+    /* Make the collapsible content more compact */
+    .preview-header-with-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+      font-size: 13px;
+      color: #333;
+      margin-bottom: 0;
+      padding: 4px 0;
+    }
+
+    /* Action icons for copy operations */
+    .action-icons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-icon {
+      cursor: pointer;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background-color: #f1f3f4;
+      color: #5f6368;
+      font-size: 11px;
+      border: 1px solid #dadce0;
+      display: flex;
+      align-items: center;
+      transition: all 0.2s;
+      font-weight: 500;
+      letter-spacing: 0.2px;
+    }
+
+    .action-icon:hover:not(:disabled) {
+      background-color: #e8eaed;
+    }
+
+    .action-icon:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* New header styling */
+    .header-container {
+      background: linear-gradient(135deg, #3a7bd5, #1f5bb6);
+      padding: 12px 15px;
+      margin: -15px -10px 10px -10px;
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    }
+
+    h2 {
+      margin: 0;
+      color: white;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .app-title {
+      display: flex;
+      align-items: center;
+      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
+    }
+
+    .highlight {
+      color: #ffd700;
+      margin: 0 3px;
+      font-weight: 700;
     }
   </style>
 </head>
+
 <body>
   <!-- Header with extension name and status badge -->
-  <h2>BotPenguin API Interceptor <span class="badge" id="status-badge">Inactive</span></h2>
-  
+  <div class="header-container">
+    <h2><span class="app-title">Freestand <span class="highlight">X</span> BotPenguin</span> <span class="badge" id="status-badge">Active</span></h2>
+  </div>
+
   <!-- Tab navigation -->
   <div class="tabs">
-    <button class="tab-button active" id="createFlowTab">Create Flow on Freestand</button>
-    <button class="tab-button" id="tab2Button">Create CQR APIs on BotPenguin</button>
+    <button class="tab-button active" id="createFlowTab">Create Flow on FS</button>
+    <button class="tab-button" id="tab2Button">Create CQR APIs</button>
     <button class="tab-button" id="updateInteractionTab">Update Interaction</button>
   </div>
-  
+
   <!-- Create Flow Tab -->
   <div id="createFlow" class="tab-content active">
     <!-- Capture status message area -->
-    <div id="captureStatus">No flow data captured yet.</div>
-    
+    <div id="captureStatus" class="status-banner">No flow data captured yet.</div>
+
     <!-- Capture info section (hidden until data is captured) -->
-    <div class="capture-info" id="captureInfo" style="display: none;">
-      <div>Last Captured: <span id="lastUpdated">-</span></div>
-      <div>Flow ID: <span id="flowId">-</span></div>
-      <div>Flow Name: <span id="flowName">-</span></div>
+    <div class="info-panel" id="captureInfo" style="display: none;">
+      <div class="info-header-with-tag">
+        <span>Flow Details</span>
+        <span class="timestamp-tag">Last Captured: <span id="lastUpdated">-</span></span>
+      </div>
+      <div class="info-row"><span class="info-label">Flow ID:</span> <span id="flowId" class="info-value">-</span></div>
+      <div class="info-row"><span class="info-label">Flow Name:</span> <span id="flowName" class="info-value">-</span>
+      </div>
     </div>
-    
+
     <!-- Auth token display section (hidden until token is captured) -->
-    <div class="token-info" id="tokenInfo" style="display: none;">
-      <div>Auth Token: <span id="authToken">-</span></div>
+    <div class="token-container" id="tokenInfo" style="display: none;">
+      <div class="info-header">Authentication</div>
+      <div class="token-display">
+        <span class="info-label">Auth Token:</span>
+        <div id="authToken" class="token-value">-</div>
+      </div>
     </div>
-    
+
     <!-- JSON preview section (hidden until data is captured) -->
-    <div class="section-header collapsible-header" id="jsonPreviewHeader" style="display: none;">
-      <span>Response Data Preview:</span>
-      <span class="collapse-icon">&#9660;</span>
+    <div class="collapsible-panel">
+      <div class="preview-header-with-actions" id="jsonPreviewHeader" style="display: none;">
+        <div class="collapsible-header" style="flex: 1">
+          <span>Response Data Preview:</span>
+          <span class="collapse-icon collapsed">&#9660;</span>
+        </div>
+      </div>
+      <div class="action-icons">
+        <button id="copyJsonBtn" class="action-icon" disabled title="Copy JSON Data">
+          <span class="copy-icon"> &#128203;</span>JSON</span>
+        </button>
+        <button id="copyTokenBtn" class="action-icon" disabled title="Copy Token">
+          <span class="copy-icon"> &#128203;</span>Token</span>
+        </button>
+      </div>
+      <!-- Status message area for action feedback -->
+      <div id="status"></div>
+
+      <div class="flow-preview" id="dataPreview" style="display: none;">
+        <!-- Flow data preview will be added here -->
+      </div>
     </div>
-    <div class="flow-preview" id="dataPreview" style="display: none;">
-      <!-- Flow data preview will be added here -->
+
+    <!-- Fixed bottom controls to ensure visibility -->
+    <div class="fixed-bottom-controls">
+      <!-- Sampling Experience ID Input -->
+      <div class="input-container">
+        <label for="samplingExpId" class="input-label">Sampling Experience ID:</label>
+        <input type="text" id="samplingExpId" class="modern-input" placeholder="Enter Sampling Experience ID">
+      </div>
+
+      <!-- Create FS Interaction button -->
+      <button id="createFSBtn" class="action-button full-width-button" disabled>Create FS Interaction</button>
     </div>
-    
-    <!-- Action buttons for copying data -->
-    <div class="actions">
-      <button id="copyJsonBtn" disabled>Copy JSON Data</button>
-      <button id="copyTokenBtn" disabled>Copy Token</button>
-    </div>
-    
-    <!-- Sampling Experience ID Input -->
-    <div style="margin-bottom: 2px; margin-top: 15px;">
-      <label for="samplingExpId" style="display: block; margin-bottom: 5px; font-weight: bold;">
-        Sampling Experience ID:
-      </label>
-      <input 
-        type="text" 
-        id="samplingExpId" 
-        placeholder="Enter Sampling Experience ID"
-        style="width: 100%; padding: 8px; border: 1px solid #D1D5DB; border-radius: 4px; margin-bottom: 10px;"
-      >
-    </div>
-    
-    <!-- Create FS Interaction button -->
-    <button id="createFSBtn" class="create-fs-button" disabled>Create FS Interaction</button>
   </div>
-  
+
   <!-- Tab 2 Content -->
   <div id="tab2" class="tab-content">
     <div style="padding: 20px;">
-      <h3 style="color: #4285f4; margin-bottom: 15px;">Create CQR APIs</h3>
+      <h3 style="color: #4285f4; margin: 10px 0 15px; font-size: 18px;">Create CQR APIs</h3>
       <div>
-        <label style="display: block; margin-bottom: 5px; font-weight: bold;">Freestand Interaction ID for CQR Creation:</label>
-        <input type="text" id="interactionId" class="input-field" placeholder="Enter Freestand Interaction ID to create CQR APIs">
+        <label style="display: block; margin-bottom: 5px; font-weight: normal;">Campaign Interaction ID for CQR
+          Creation:</label>
+        <input type="text" id="interactionId" class="input-field"
+          placeholder="Enter Freestand Interaction ID to create CQR APIs">
         <button id="createCQRBtn" class="create-cqr-button">Create CQR APIs</button>
       </div>
       <div id="cqrStatus" style="margin-top: 15px; color: #666;"></div>
     </div>
   </div>
-  
+
   <!-- Update Interaction Tab -->
   <div id="updateInteraction" class="tab-content">
-    <div style="padding: 20px;">
-      <h3 style="color: #4285f4; margin-bottom: 15px;">Update Interaction</h3>
-      <div>
-        <input type="text" id="updateInteractionId" class="input-field" placeholder="Enter Interaction ID to Update">
-        <button id="updateInteractionBtn" class="create-fs-button">Update Interaction</button>
+    <div style="padding: 15px;">
+      <!-- flow name section -->
+      <div class="flow-info-box">
+        <div class="flow-label">Current Flow</div>
+        <div id="updateFlowName" class="flow-value">-</div>
       </div>
-      <div id="updateStatus" style="margin-top: 15px; color: #666;"></div>
+
+      <h3 style="color: #4285f4; margin: 20px 0 15px; font-size: 18px;">Update Interaction</h3>
+
+      <!-- steps with improved styling -->
+      <div class="steps-container">
+        <ol class="steps-list">
+          <li>Enter the Interaction ID of the interaction you want to add flow questions to.</li>
+          <li>Make sure the flow name is correct before updating the interaction.</li>
+        </ol>
+      </div>
+
+      <div class="update-form">
+        <input type="text" id="updateInteractionId" class="input-field" placeholder="Enter Interaction ID to Update">
+        <button id="updateInteractionBtn" class="update-button">Update Interaction</button>
+      </div>
+
+      <div id="updateStatus" class="status-message"></div>
     </div>
   </div>
-  
-  <!-- Status message area for action feedback -->
-  <div id="status"></div>
-  
+
   <!-- Include the popup JavaScript -->
   <script src="popup.js"></script>
 </body>
+
 </html>

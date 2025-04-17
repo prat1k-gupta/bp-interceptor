@@ -4,6 +4,8 @@
  * It captures XHR requests directly from the page using prototype modification.
  */
 
+console.log("BotPenguin API Interceptor: Content script loaded and active on this page");
+
 // Keep track of recently processed URLs to avoid duplicate handling
 const processedUrls = new Map();
 
@@ -51,6 +53,7 @@ function setupXHRInterceptor() {
    * @see https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest/setRequestHeader
    */
   XMLHttpRequest.prototype.setRequestHeader = function(header, value) {
+    console.log("BotPenguin API Interceptor: Content script active - monitoring XHR requests");
     // Capture authorization header for token extraction
     if (header.toLowerCase() === 'authorization') {
       this._requestHeaders['authorization'] = value;

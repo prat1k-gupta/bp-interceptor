@@ -5,6 +5,127 @@
  * and captures the response data for further processing.
  */
 
+import { parseToFsFormInput } from "./helper.js";
+
+// /**
+//  * Truncates a string to a maximum length while preserving start and end parts
+//  * @param {string} str - The string to truncate
+//  * @param {number} maxLength - Maximum length of the resulting string
+//  * @param {number} startChars - Number of characters to keep from start
+//  * @param {number} endChars - Number of characters to keep from end
+//  * @returns {string} Truncated string
+//  */
+// function truncateString(str, maxLength = 100, startChars = 40, endChars = 40) {
+//     if (!str) return "";
+//     if (str.length <= maxLength) return str;
+
+//     const separator = "...";
+//     const separatorLength = separator.length;
+
+//     // Adjust start and end chars if they're too large
+//     const totalPreservedChars = startChars + endChars + separatorLength;
+//     if (totalPreservedChars > maxLength) {
+//         const availableChars = maxLength - separatorLength;
+//         startChars = Math.floor(availableChars / 2);
+//         endChars = availableChars - startChars;
+//     }
+
+//     const startStr = str.slice(0, startChars);
+//     const endStr = str.slice(-endChars);
+
+//     return `${startStr}${separator}${endStr}`;
+// }
+
+// /**
+//  * Parses flow data into the format required for FS form inputs
+//  * @param {Object} flowData - The flow data to parse
+//  * @param {string} samplingExpId - The sampling experience ID
+//  * @returns {Object} Formatted data for form submission
+//  */
+// function parseToFsFormInput(flowData, samplingExpId) {
+//     // Extract the main flow data
+//     const flow = flowData.data;
+
+//     // Create the base structure
+//     const formInput = {
+//         "0": {
+//             "json": {
+//                 "name": flow.name,
+//                 "digitalExperienceId": samplingExpId, // Use the provided sampling experience ID
+//                 "pages": [],
+//                 "termsAndConditions": [
+//                     {
+//                         "title": "Privacy Policy",
+//                         "text": flow.description || "By proceeding, you agree to our terms and conditions."
+//                     }
+//                 ],
+//                 "colors": {
+//                     "btn": {
+//                         "text": "#FFFFFF",
+//                         "background": "#052762"
+//                     },
+//                     "input": {
+//                         "text": "#000000",
+//                         "border": "#D1D5DB"
+//                     },
+//                     "text_primary": "#111827",
+//                     "text_secondary": "#6B7280"
+//                 },
+//                 "validTill": flow.updatedAt
+//             }
+//         }
+//     };
+
+//     // Group questions by type for better organization
+//     const textQuestions = [];
+//     const selectQuestions = [];
+
+//     flow.questions.forEach((question, idx) => {
+//         const truncatedLabel = truncateString(question.label || question.message?.error || question.description || "");
+
+//         if (question.type === "question") {
+//             // Handle text input questions
+//             textQuestions.push({
+//                 type: "text",
+//                 subType: "short",
+//                 title: `${truncatedLabel}`,
+//                 placeholder: question.example || `Enter ${question.name}`,
+//                 description: question.label || question.message.error || question.description || ""
+//             });
+//         } else if (question.type === "button" && question.options && question.options.length > 0) {
+//             // Handle selection questions
+//             selectQuestions.push({
+//                 type: "select",
+//                 subType: "single",
+//                 title: `${truncatedLabel}`,
+//                 description: question.label || question.message.error || question.description || "",
+//                 options: question.options.map(opt => opt.value)
+//             });
+//         }
+//     });
+
+//     // Create pages structure
+//     formInput[0].json.pages = [
+//         {
+//             title: "Text Questions",
+//             description: "Please fill in the following questions",
+//             questions: textQuestions
+//         },
+//         {
+//             title: "Select Questions",
+//             description: "Please select the following questions",
+//             questions: selectQuestions,
+//             nextBtnText: "Submit"
+//         }
+//     ];
+
+//     console.log('Form input:', formInput);
+
+//     return formInput;
+// }
+
+console.log("BotPenguin API Interceptor: Background script loaded and active");
+
 // Store captured requests in extension's storage instead of memory
 // since service workers can be terminated and restarted
 
@@ -29,6 +150,7 @@ chrome.runtime.onInstalled.addListener(() => {
  */
 chrome.webRequest.onSendHeaders.addListener(
   function(details) {
+    console.log("BotPenguin API Interceptor: Background script active - monitoring requests to BotPenguin API");
     // console.log("Capturing token", details.url);
     if (details.url.includes('api.v7.botpenguin.com')) {
       // Extract the Authorization header
@@ -221,4 +343,174 @@ chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
       });
     }
   }
-}); 
+
+  // Handle API calls from popup.js
+  if (request.action === "createInteraction") {
+    handleCreateInteraction(request.flowData, request.samplingExpId)
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ error: error.message }));
+    return true; // Required for async sendResponse
+  }
+
+  if (request.action === "createCQRAPIs") {
+    handleCreateCQRAPIs(request.interactionId, )
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ error: error.message }));
+    return true; // Required for async sendResponse
+  }
+
+  if (request.action === "updateInteraction") {
+    handleUpdateInteraction(request.interactionId, request.flowData)
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ error: error.message }));
+    return true; // Required for async sendResponse
+  }
+});
+
+/**
+ * Create an interaction by calling the localhost API
+ * @param {Object} flowData - The flow data to use
+ * @param {string} samplingExpId - The sampling experience ID
+ * @returns {Promise<Object>} - API response
+ */
+async function handleCreateInteraction(flowData, samplingExpId) {
+  try {
+    const url = 'http://localhost:3000/api/trpc/form.createInteractionFromBP?batch=createInteractionFromBP';
+    
+    // Prepare the request data
+
+    const formInput = parseToFsFormInput(flowData, samplingExpId);
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(formInput)
+    });
+    
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`);
+    }
+    
+    return await response.json();
+  } catch (error) {
+    console.error('Error creating interaction:', error);
+    throw error;
+  }
+}
+
+/**
+ * Create CQR APIs by calling the localhost API
+ * @param {string} interactionId - The interaction ID
+ * @returns {Promise<Object>} - API response
+ */
+async function handleCreateCQRAPIs(interactionId) {
+  try {
+    const url = 'http://localhost:3000/api/trpc/form.createBotPenguinApis?batch=1createBotPenguinApis';
+    
+
+    //get auth token from storage
+    const authToken = await chrome.storage.local.get('authToken');
+
+    const requestBody = {
+      "0": {
+        "json": {
+          "interactionId": interactionId,
+          "authToken": authToken.authToken.replace("Bearer ", "")
+        }
+      }
+    }
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(requestBody)
+    });
+    
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`);
+    }
+    const data = await response.json();
+
+    console.log('API Response:', data);
+    
+    if (data.length > 0 && data[0]?.error?.json?.message) {
+      const errorMessage = data[0].error.json.message;
+      console.log('Error message:', errorMessage);
+      if (!response.ok) {
+        throw new Error(errorMessage);
+      } 
+    }
+
+    // Check if we have a successful result
+    if (data.length > 0) {
+      const stats = data[0].result.data.json.result;
+      return {
+        success: true,
+        message: `Successfully created ${stats.totalApisCreated} APIs. ${stats.totalApisFailed ? `Failed to create ${stats.totalApisFailed} APIs.` : `Updated ${stats.totalApisUpdated} APIs.`}`,
+        stats
+      };
+    } else {
+      throw new Error('Invalid response format from server');
+    }
+    
+  } catch (error) {
+    console.error('Error creating CQR APIs:', error);
+    throw error;
+  }
+}
+
+/**
+ * Update an interaction by calling the localhost API
+ * @param {string} interactionId - The interaction ID
+ * @param {Object} flowData - The flow data to use
+ * @returns {Promise<Object>} - API response
+ */
+async function handleUpdateInteraction(interactionId, flowData) {
+  try {
+    const url = 'http://localhost:3000/api/trpc/form.updateInteractionFromBP?batch=1updateInteractionFromBP';
+    
+
+    const formInput = parseToFsFormInput(flowData, '');
+
+    const requestBody = {
+      "0": {
+        "json": {
+          "interactionId": interactionId,
+          "pages": formInput[0].json.pages
+        }
+      }
+    }
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(requestBody)
+    });
+    
+    if (!response.ok) {
+      throw new Error(`API error: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    console.log('Update response:', data);
+    if (data.length > 0) {
+      const stats = data[0].result.data.json.result;
+      return {
+        success: true,
+        message: `Successfully updated interaction. ${stats.totalPagesCreated} pages created. ${stats.totalQuestionsCreated} questions created.`,
+        stats
+      };
+    } else {
+      throw new Error('Invalid response format from server');
+    }
+  } catch (error) {
+    console.error('Error updating interaction:', error);
+    throw error;
+  }
+} 
