@@ -154,6 +154,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   });
   
+  // add event list interaction id 
+  document.getElementById('interactionId').addEventListener('input', function() {
+    const createCQRBtn = document.getElementById('createCQRBtn');
+    createCQRBtn.disabled = !this.value.trim();
+  });
+
   /**
    * Handle clicks on the Create CQR APIs button
    * Passes the interaction ID to the dummy function
@@ -328,10 +334,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const createFSBtn = document.getElementById('createFSBtn');
     createFSBtn.disabled = !this.value.trim();
   });
-  
-  // Initially disable the create FS button
-  document.getElementById('createFSBtn').disabled = true;
-
   // Add event listener for update interaction button
   document.getElementById('updateInteractionBtn').addEventListener('click', async function() {
     const button = this;
