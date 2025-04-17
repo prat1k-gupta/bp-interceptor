@@ -137,6 +137,9 @@ document.addEventListener('DOMContentLoaded', function() {
         statusElement.style.color = '#4CAF50'; // Green color for success
         // Clear the input after successful creation
         samplingExpIdInput.value = '';
+      }else {
+        statusElement.textContent = 'No flow data available to create FS Interaction';
+        statusElement.style.color = '#F44336'; // Red color for error
       }
     } catch (error) {
       console.error('Error:', error);

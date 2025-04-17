@@ -596,6 +596,31 @@
       margin: 0 3px;
       font-weight: 700;
     }
+
+    .content-script-error {
+      margin-top: 20px;
+      padding: 10px;
+      background-color: #f8d7da;
+      border: 1px solid #f5c6cb;
+      border-radius: 4px;
+    }
+
+    .error-message {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .error-icon {
+      font-size: 16px;
+      color: #dc3545;
+    }
+
+    .error-text {
+      font-size: 14px;
+      color: #dc3545;
+    }
+
   </style>
 </head>
 
@@ -603,6 +628,13 @@
   <!-- Header with extension name and status badge -->
   <div class="header-container">
     <h2><span class="app-title">Freestand <span class="highlight">X</span> BotPenguin</span> <span class="badge" id="status-badge">Active</span></h2>
+  </div>
+
+  <div class="content-script-error" id="contentScriptError" style="display: none;">
+    <div class="error-message">
+      <span class="error-icon"> &#128683;</span>
+      <span class="error-text">Content script not detected. Please ensure the extension is enabled and refresh the page.</span>
+    </div>
   </div>
 
   <!-- Tab navigation -->

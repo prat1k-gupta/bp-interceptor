@@ -3,8 +3,13 @@
   "name": "BotPenguin API Interceptor",
   "version": "1.0",
   "description": "Intercepts BotPenguin API calls and allows exporting response data",
-  "permissions": ["webRequest", "storage", "downloads", "tabs", "activeTab"],
-  "host_permissions": ["*://api.v7.botpenguin.com/*", "*://*.botpenguin.com/*", "http://localhost:3000/*"],
+  "permissions": ["webRequest", "storage", "downloads", "tabs", "activeTab", "scripting"],
+  "host_permissions": [
+    "*://api.v7.botpenguin.com/*", 
+    "*://*.botpenguin.com/*", 
+    "http://localhost:3000/*",
+    "*://*.freestand.in/*"
+  ],
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -19,8 +24,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.botpenguin.com/*", "*://chat.freestand.in/*", "*://*.freestand.in/*"],
-      "js": ["content.js"]
+      "matches": [
+        "*://*.botpenguin.com/*", 
+        "*://chat.freestand.in/*", 
+        "*://*.freestand.in/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
     }
   ]
 }

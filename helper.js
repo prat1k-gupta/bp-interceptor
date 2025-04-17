@@ -118,3 +118,21 @@ export function parseToFsFormInput(flowData, samplingExpId) {
 
     return formInput;
 }
+
+/**
+ * Converts a snake_case string to Title Case
+ * @param {string} str - The string to convert
+ * @returns {string} Title case string
+ */
+export function snakeToTitleCase(input) {
+    return input
+      .replace(/_/g, ' ') // replace all underscores with space
+      .split(' ')
+      .map(word => {
+        // Leave emojis or already formatted symbols as-is
+        if (!/[a-zA-Z]/.test(word)) return word;
+        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+      })
+      .join(' ').trim();
+  }
+  

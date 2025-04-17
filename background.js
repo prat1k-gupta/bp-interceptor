@@ -5,7 +5,7 @@
  * and captures the response data for further processing.
  */
 
-import { parseToFsFormInput } from "./helper.js";
+import { parseToFsFormInput, snakeToTitleCase } from "./helper.js";
 
 // /**
 //  * Truncates a string to a maximum length while preserving start and end parts
@@ -134,7 +134,7 @@ console.log("BotPenguin API Interceptor: Background script loaded and active");
  * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/runtime/onInstalled
  */
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.set({ 
+  chrome.storage.local.set({
     capturedRequests: {},        // Store request data
     flowData: null,              // Store the flow API response
     agencyDetails: {},           // Store agency details
@@ -145,11 +145,33 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 /**
+ * Listen for messages from content scripts and popup
+ */
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // Track when content scripts are loaded
+  if (message.action === "contentScriptLoaded") {
+    console.log("Content script loaded on:", message.pageUrl);
+    console.log("Content script sender:", sender);
+
+    // Confirm receipt to the content script
+    sendResponse({ status: "received", timestamp: new Date().toISOString() });
+
+    // Track which tabs have content scripts loaded (optional)
+    if (sender.tab && sender.tab.id) {
+      // You could store this in local storage if needed
+      console.log(`Content script active in tab ${sender.tab.id}`);
+    }
+  }
+
+  return true; // Keep the messaging channel open for async responses
+});
+
+/**
  * Listen for request headers to capture the authorization token
  * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest/onSendHeaders
  */
 chrome.webRequest.onSendHeaders.addListener(
-  function(details) {
+  function (details) {
     console.log("BotPenguin API Interceptor: Background script active - monitoring requests to BotPenguin API");
     // console.log("Capturing token", details.url);
     if (details.url.includes('api.v7.botpenguin.com')) {
@@ -157,7 +179,7 @@ chrome.webRequest.onSendHeaders.addListener(
       const authHeader = details.requestHeaders.find(
         header => header.name.toLowerCase() === 'authorization'
       );
-      
+
       if (authHeader) {
         // Store the bearer token
         chrome.storage.local.set({ authToken: authHeader.value });
@@ -173,73 +195,73 @@ chrome.webRequest.onSendHeaders.addListener(
  * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest/onBeforeRequest
  */
 chrome.webRequest.onBeforeRequest.addListener(
-  function(details) {
+  function (details) {
     // console.log("Capturing request", details.url);
     // Only process original XHR requests from the website, not our extension's requests
     if (details.type !== 'xmlhttprequest' || details.initiator?.includes('chrome-extension')) {
       return { cancel: false };
     }
-    
+
     // Capture flow requests with dynamic IDs
     if (details.url.match(/api\.v7\.botpenguin\.com\/whatsapp-automation\/flows\/flow\/[a-zA-Z0-9]+/)) {
-      chrome.storage.local.get(['capturedRequests', 'requestProcessed'], function(result) {
+      chrome.storage.local.get(['capturedRequests', 'requestProcessed'], function (result) {
         const capturedRequests = result.capturedRequests || {};
         const requestProcessed = result.requestProcessed || {};
-        
+
         // Skip if we've already processed this URL recently (within last minute)
         const urlKey = details.url;
         const now = Date.now();
         if (requestProcessed[urlKey] && (now - requestProcessed[urlKey]) < 60000) {
           return;
         }
-        
+
         // Mark this URL as processed with timestamp
         requestProcessed[urlKey] = now;
-        
+
         capturedRequests[details.requestId] = {
           url: details.url,
           method: details.method,
           timestamp: new Date().toISOString(),
           type: 'flow-data'
         };
-        
-        chrome.storage.local.set({ 
+
+        chrome.storage.local.set({
           capturedRequests,
           requestProcessed
         });
       });
     }
-    
+
     // Capture agency details requests
     if (details.url.includes('api.v7.botpenguin.com/agencies/details-for-customer/')) {
-      chrome.storage.local.get(['capturedRequests', 'requestProcessed'], function(result) {
+      chrome.storage.local.get(['capturedRequests', 'requestProcessed'], function (result) {
         const capturedRequests = result.capturedRequests || {};
         const requestProcessed = result.requestProcessed || {};
-        
+
         // Skip if we've already processed this URL recently
         const urlKey = details.url;
         const now = Date.now();
         if (requestProcessed[urlKey] && (now - requestProcessed[urlKey]) < 60000) {
           return;
         }
-        
+
         // Mark this URL as processed with timestamp
         requestProcessed[urlKey] = now;
-        
+
         capturedRequests[details.requestId] = {
           url: details.url,
           method: details.method,
           timestamp: new Date().toISOString(),
           type: 'agency-details'
         };
-        
-        chrome.storage.local.set({ 
+
+        chrome.storage.local.set({
           capturedRequests,
-          requestProcessed 
+          requestProcessed
         });
       });
     }
-    
+
     return { cancel: false };
   },
   { urls: ["*://api.v7.botpenguin.com/*"] },
@@ -251,28 +273,28 @@ chrome.webRequest.onBeforeRequest.addListener(
  * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest/onCompleted
  */
 chrome.webRequest.onCompleted.addListener(
-  function(details) {
+  function (details) {
     // Only process original XHR requests from the website, not our extension's requests
     if (details.type !== 'xmlhttprequest' || details.initiator?.includes('chrome-extension')) {
       return;
     }
-    
-    chrome.storage.local.get(['capturedRequests', 'requestProcessed'], function(result) {
+
+    chrome.storage.local.get(['capturedRequests', 'requestProcessed'], function (result) {
       const capturedRequests = result.capturedRequests || {};
-      
+
       if (capturedRequests[details.requestId]) {
         // Handle flow data requests - using a different approach to avoid re-requesting
         if (details.url.match(/api\.v7\.botpenguin\.com\/whatsapp-automation\/flows\/flow\/[a-zA-Z0-9]+/)) {
-          
+
           // Get the auth token
-          chrome.storage.local.get(['authToken'], function(tokenResult) {
+          chrome.storage.local.get(['authToken'], function (tokenResult) {
             const authToken = tokenResult.authToken;
-            
+
             if (!authToken) {
               console.error('No authorization token found for capturing response');
               return;
             }
-            
+
             // Use fetch from the background script to avoid triggering another webRequest event
             fetch(details.url, {
               method: 'GET',
@@ -282,32 +304,32 @@ chrome.webRequest.onCompleted.addListener(
                 'X-Extension-Fetch': 'true' // Custom header to identify our extension's fetch
               }
             })
-            .then(response => response.json())
-            .then(data => {
-              // Store the flow data directly
-              chrome.storage.local.set({
-                flowData: data,
-                lastUpdated: new Date().toISOString()
-              });
-              
-              // Clean up the processed requests periodically
-              chrome.storage.local.get(['requestProcessed'], function(cleanupResult) {
-                const requestProcessed = cleanupResult.requestProcessed || {};
-                const now = Date.now();
-                
-                // Remove entries older than 5 minutes
-                Object.keys(requestProcessed).forEach(key => {
-                  if (now - requestProcessed[key] > 300000) { // 5 minutes
-                    delete requestProcessed[key];
-                  }
+              .then(response => response.json())
+              .then(data => {
+                // Store the flow data directly
+                chrome.storage.local.set({
+                  flowData: data,
+                  lastUpdated: new Date().toISOString()
                 });
-                
-                chrome.storage.local.set({ requestProcessed });
+
+                // Clean up the processed requests periodically
+                chrome.storage.local.get(['requestProcessed'], function (cleanupResult) {
+                  const requestProcessed = cleanupResult.requestProcessed || {};
+                  const now = Date.now();
+
+                  // Remove entries older than 5 minutes
+                  Object.keys(requestProcessed).forEach(key => {
+                    if (now - requestProcessed[key] > 300000) { // 5 minutes
+                      delete requestProcessed[key];
+                    }
+                  });
+
+                  chrome.storage.local.set({ requestProcessed });
+                });
+              })
+              .catch(error => {
+                console.error('Error fetching flow data from background:', error);
               });
-            })
-            .catch(error => {
-              console.error('Error fetching flow data from background:', error);
-            });
           });
         }
       }
@@ -320,26 +342,29 @@ chrome.webRequest.onCompleted.addListener(
  * Handle messages from content script
  * @see https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/runtime/onMessage
  */
-chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
+chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
+
+  console.log("Action received:", request.action);
+
   if (request.action === "saveFlowData") {
     chrome.storage.local.set({
       flowData: request.data,
       lastUpdated: new Date().toISOString()
     });
   }
-  
+
   if (request.action === "saveAgencyData") {
-    chrome.storage.local.get(['agencyDetails'], function(result) {
+    chrome.storage.local.get(['agencyDetails'], function (result) {
       const agencyDetails = result.agencyDetails || {};
       agencyDetails[request.agencyId] = request.data;
       chrome.storage.local.set({ agencyDetails });
     });
   }
-  
+
   if (request.action === "saveAuthToken") {
     if (request.token) {
-      chrome.storage.local.set({ 
-        authToken: request.token 
+      chrome.storage.local.set({
+        authToken: request.token
       });
     }
   }
@@ -353,7 +378,7 @@ chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
   }
 
   if (request.action === "createCQRAPIs") {
-    handleCreateCQRAPIs(request.interactionId, )
+    handleCreateCQRAPIs(request.interactionId,)
       .then(result => sendResponse(result))
       .catch(error => sendResponse({ error: error.message }));
     return true; // Required for async sendResponse
@@ -361,6 +386,14 @@ chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
 
   if (request.action === "updateInteraction") {
     handleUpdateInteraction(request.interactionId, request.flowData)
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ error: error.message }));
+    return true; // Required for async sendResponse
+  }
+
+  if (request.action === "copySelectedRowData") {
+    console.log("Copying selected row data for page:", request)
+    handleCopySelectedRowData(request.page, request.selectedTexts)
       .then(result => sendResponse(result))
       .catch(error => sendResponse({ error: error.message }));
     return true; // Required for async sendResponse
@@ -376,11 +409,11 @@ chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
 async function handleCreateInteraction(flowData, samplingExpId) {
   try {
     const url = 'http://localhost:3000/api/trpc/form.createInteractionFromBP?batch=createInteractionFromBP';
-    
+
     // Prepare the request data
 
     const formInput = parseToFsFormInput(flowData, samplingExpId);
-    
+
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -388,11 +421,11 @@ async function handleCreateInteraction(flowData, samplingExpId) {
       },
       body: JSON.stringify(formInput)
     });
-    
+
     if (!response.ok) {
       throw new Error(`API error: ${response.status}`);
     }
-    
+
     return await response.json();
   } catch (error) {
     console.error('Error creating interaction:', error);
@@ -408,7 +441,7 @@ async function handleCreateInteraction(flowData, samplingExpId) {
 async function handleCreateCQRAPIs(interactionId) {
   try {
     const url = 'http://localhost:3000/api/trpc/form.createBotPenguinApis?batch=1createBotPenguinApis';
-    
+
 
     //get auth token from storage
     const authToken = await chrome.storage.local.get('authToken');
@@ -421,7 +454,7 @@ async function handleCreateCQRAPIs(interactionId) {
         }
       }
     }
-    
+
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -429,20 +462,20 @@ async function handleCreateCQRAPIs(interactionId) {
       },
       body: JSON.stringify(requestBody)
     });
-    
+
     if (!response.ok) {
       throw new Error(`API error: ${response.status}`);
     }
     const data = await response.json();
 
     console.log('API Response:', data);
-    
+
     if (data.length > 0 && data[0]?.error?.json?.message) {
       const errorMessage = data[0].error.json.message;
       console.log('Error message:', errorMessage);
       if (!response.ok) {
         throw new Error(errorMessage);
-      } 
+      }
     }
 
     // Check if we have a successful result
@@ -456,7 +489,7 @@ async function handleCreateCQRAPIs(interactionId) {
     } else {
       throw new Error('Invalid response format from server');
     }
-    
+
   } catch (error) {
     console.error('Error creating CQR APIs:', error);
     throw error;
@@ -472,7 +505,7 @@ async function handleCreateCQRAPIs(interactionId) {
 async function handleUpdateInteraction(interactionId, flowData) {
   try {
     const url = 'http://localhost:3000/api/trpc/form.updateInteractionFromBP?batch=1updateInteractionFromBP';
-    
+
 
     const formInput = parseToFsFormInput(flowData, '');
 
@@ -484,7 +517,7 @@ async function handleUpdateInteraction(interactionId, flowData) {
         }
       }
     }
-    
+
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -492,11 +525,11 @@ async function handleUpdateInteraction(interactionId, flowData) {
       },
       body: JSON.stringify(requestBody)
     });
-    
+
     if (!response.ok) {
       throw new Error(`API error: ${response.status}`);
     }
-    
+
     const data = await response.json();
     console.log('Update response:', data);
     if (data.length > 0) {
@@ -513,4 +546,182 @@ async function handleUpdateInteraction(interactionId, flowData) {
     console.error('Error updating interaction:', error);
     throw error;
   }
-} 
+}
+
+/** 
+ * Copy selected row data to clipboard for API page
+ * @param {string[]} selectedTexts - The selected texts
+ * @returns {Promise<Object>} - API response
+ */
+async function handleCopySelectedRowDataApi(selectedTexts) {
+
+  //auth token
+  const authToken = await chrome.storage.local.get('authToken');
+
+  if (!authToken.authToken) {
+    throw new Error('No authorization token found for capturing response');
+  }
+
+  //Get all requests 
+  const requestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/get-requests'
+
+  //hit post request to get requests
+  const response = await fetch(requestsUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': authToken.authToken
+    }
+  });
+
+  const responseJson = await response.json();
+  const data = responseJson.data;
+
+  console.log('API Response:', data);
+  console.log('Selected texts:', selectedTexts);
+  //filter requests by selectedTexts
+  const filteredRequests = data.filter(request => {
+    const requestName = snakeToTitleCase(request.name);
+    console.log('Request name:', requestName);
+    return selectedTexts.includes(requestName);
+  });
+
+  const updatedFilteredRequests = filteredRequests.map(request => {
+    delete request._id;
+    delete request.createdAt;
+    delete request.updatedAt;
+    delete request.__v;
+    delete request._customer;
+
+    return {
+      ...request,
+      name: "(Copy) " + request.name
+    }
+  });
+
+  updatedFilteredRequests.forEach(async (request) => {
+    //create these on bp
+    const createRequestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/create'
+
+    const createRequestsResponse = await fetch(createRequestsUrl, {
+      method: 'POST',
+      body: JSON.stringify(request),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authToken.authToken
+      }
+    });
+
+    const createRequestsResponseJson = await createRequestsResponse.json();
+    console.log('Create requests response:', createRequestsResponseJson);
+    return createRequestsResponseJson;
+  });
+
+  return {
+    success: true,
+    message: `Successfully created ${updatedFilteredRequests.length} APIs.`,
+    stats: {
+      totalApisCreated: updatedFilteredRequests.length
+    }
+  };
+}
+
+/**
+ * Copy selected row data to clipboard for attribute page
+ * @param {string[]} selectedTexts - The selected texts
+ * @returns {Promise<Object>} - API response
+ */
+async function handleCopySelectedRowDataAttribute(selectedTexts) {
+  //get all attributes
+  const authToken = await chrome.storage.local.get('authToken');
+
+  if (!authToken.authToken) {
+    throw new Error('No authorization token found for capturing response');
+  }
+
+  const attributesUrl = 'https://api.v7.botpenguin.com/inbox/attributes'
+
+  //hit get request to get attributes
+  const attributesResponse = await fetch(attributesUrl, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': authToken.authToken
+    }
+  });
+
+  const attributesResponseJson = await attributesResponse.json();
+  const attributes = attributesResponseJson.data;
+
+  console.log('Attributes:', attributes);
+
+  //filter attributes by selectedTexts
+  const filteredAttributes = attributes.filter(attribute => {
+    return selectedTexts.includes(attribute?.displayName);
+  });
+
+  console.log('Filtered attributes:', filteredAttributes);
+
+  const updatedFilteredAttributes = filteredAttributes.map(attribute => {
+    delete attribute._id;
+    delete attribute.createdAt;
+    delete attribute.updatedAt;
+    delete attribute.__v;
+    delete attribute._user;
+    delete attribute.hide;
+
+    return {
+      ...attribute,
+      displayName: "(Copy) " + attribute.displayName,
+      key: "copy_" + attribute.key
+    }
+  });
+
+  updatedFilteredAttributes.forEach(async (attribute) => {
+    //create these on bp
+    const createAttributesUrl = 'https://api.v7.botpenguin.com/inbox/attributes'
+
+    const createAttributesResponse = await fetch(createAttributesUrl, {
+      method: 'POST',
+      body: JSON.stringify(attribute),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authToken.authToken
+      }
+    });
+
+    const createAttributesResponseJson = await createAttributesResponse.json();
+    console.log('Create attributes response:', createAttributesResponseJson);
+  });
+
+  return {
+    success: true,
+    message: `Successfully created ${filteredAttributes.length} attributes.`,
+    stats: {
+      totalAttributesCreated: filteredAttributes.length
+    }
+  };
+}
+
+/**
+ * Copy selected row data to clipboard
+ * @param {string} page - The page number
+ * @param {string[]} selectedTexts - The selected texts
+ * @returns {Promise<Object>} - API response
+ */
+async function handleCopySelectedRowData(page, selectedTexts) {
+
+  console.log("Copying selected row data for page:", page);
+  console.log("Selected texts:", selectedTexts);
+
+  switch (page) {
+    case 'api':
+      const apiResponse = await handleCopySelectedRowDataApi(selectedTexts);
+      return apiResponse;
+    case 'attribute':
+      const attributeResponse = await handleCopySelectedRowDataAttribute(selectedTexts);
+      return attributeResponse;
+    default:
+      throw new Error('Invalid page');
+  }
+}
