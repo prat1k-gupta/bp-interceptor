@@ -316,45 +316,14 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // Create sampling experience ID input container
-  const inputContainer = document.createElement('div');
-  inputContainer.style.marginBottom = '10px';
-  inputContainer.style.marginTop = '10px';
-  
-  // Create label
-  const label = document.createElement('label');
-  label.textContent = 'Sampling Experience ID:';
-  label.style.display = 'block';
-  label.style.marginBottom = '5px';
-  label.style.fontWeight = 'bold';
-  
-  // Create input
-  const input = document.createElement('input');
-  input.type = 'text';
-  input.id = 'samplingExpId';
-  input.placeholder = 'Enter Sampling Experience ID';
-  input.style.width = '100%';
-  input.style.padding = '8px';
-  input.style.border = '1px solid #D1D5DB';
-  input.style.borderRadius = '4px';
-  input.style.marginBottom = '10px';
-  
   // Add input event listener to control button state
-  input.addEventListener('input', function() {
+  document.getElementById('samplingExpId').addEventListener('input', function() {
     const createFSBtn = document.getElementById('createFSBtn');
     createFSBtn.disabled = !this.value.trim();
   });
   
-  // Add elements to container
-  inputContainer.appendChild(label);
-  inputContainer.appendChild(input);
-  
-  // Insert before the create FS button
-  const createFSBtn = document.getElementById('createFSBtn');
-  createFSBtn.parentNode.insertBefore(inputContainer, createFSBtn);
-  
   // Initially disable the create FS button
-  createFSBtn.disabled = true;
+  document.getElementById('createFSBtn').disabled = true;
 
   // Add event listener for update interaction button
   document.getElementById('updateInteractionBtn').addEventListener('click', async function() {
