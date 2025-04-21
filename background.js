@@ -568,6 +568,7 @@ async function handleCopySelectedRowDataApi(selectedTexts) {
   //hit post request to get requests
   const response = await fetch(requestsUrl, {
     method: 'POST',
+    body: JSON.stringify({ page: 1, limit: 100, createdAt: true, search: '' }),
     headers: {
       'Content-Type': 'application/json',
       'Authorization': authToken.authToken

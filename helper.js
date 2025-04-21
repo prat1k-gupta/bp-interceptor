@@ -46,7 +46,7 @@ export function parseToFsFormInput(flowData, samplingExpId) {
         "0": {
             "json": {
                 "name": flow.name,
-                "digitalExperienceId": samplingExpId, // Use the provided sampling experience ID
+                "vocId": samplingExpId, // Use the provided sampling experience ID
                 "pages": [],
                 "termsAndConditions": [
                     {
