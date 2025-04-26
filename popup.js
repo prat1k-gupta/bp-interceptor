@@ -25,6 +25,17 @@ document.addEventListener('DOMContentLoaded', function() {
   `;
   document.head.appendChild(style);
 
+  //current url
+  let lastParam = '';
+  chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
+    if (tabs.length > 0) {
+      const url = tabs[0].url;
+      console.log("Current URL:", url);
+      lastParam = url.split('/').pop();
+      console.log("Last Param:", lastParam);
+    }
+  });
+
   // Check if we have any flow data
   updateUI();
 
@@ -409,6 +420,59 @@ document.addEventListener('DOMContentLoaded', function() {
   
   // Initially disable the update button
   document.getElementById('updateInteractionBtn').disabled = true;
+
+  // Mode toggle event listener
+  const modeToggle = document.getElementById('modeToggle');
+  
+  // Initialize toggle state from storage
+  chrome.storage.local.get(['appMode'], function(result) {
+    const isProdMode = result.appMode === 'prod';
+    modeToggle.checked = isProdMode;
+    updateModeLabels(isProdMode);
+  });
+  
+  // Listen for toggle changes
+  modeToggle.addEventListener('change', async function() {
+    const newMode = this.checked ? 'prod' : 'dev';
+    
+    // Add a status indicator
+    const statusElement = document.getElementById('status');
+    statusElement.textContent = `Switching to ${newMode.toUpperCase()} mode...`;
+    
+    try {
+      const result = await updateAppMode(newMode, lastParam);
+      console.log("Mode update result:", result);
+      
+      // Update the mode labels
+      updateModeLabels(this.checked);
+      
+      statusElement.textContent = result.message || `Successfully switched to ${newMode.toUpperCase()} mode`;
+      statusElement.style.color = '#4CAF50';
+    } catch (error) {
+      console.error("Failed to update mode:", error);
+      
+      // Revert the toggle to previous state
+      this.checked = !this.checked;
+      
+      // Show error message
+      statusElement.textContent = `Error: ${error.message}`;
+      statusElement.style.color = '#F44336';
+    }
+    
+    // Clear the status message after 3 seconds
+    setTimeout(() => {
+      statusElement.textContent = '';
+      statusElement.style.color = '';
+    }, 3000);
+  });
+  
+  function updateModeLabels(isProdMode) {
+    const modeLabels = document.querySelectorAll('.mode-label');
+    modeLabels[0].style.fontWeight = isProdMode ? 'normal' : 'bold';
+    modeLabels[1].style.fontWeight = isProdMode ? 'bold' : 'normal';
+  }
+
+
 });
 
 /**
@@ -496,3 +560,43 @@ async function updateInteraction(interactionId, flowData) {
 }
 
 
+/*
+ * Updates the app mode
+ * @param {string} newMode - The new app mode
+ * @returns {Promise} A promise that resolves when the app mode is updated
+ */
+async function updateAppMode(newMode, lastParam) {
+  // Send request to background script instead of making API call directly
+  return new Promise((resolve, reject) => {
+    try {
+      chrome.runtime.sendMessage({
+        action: "toggleAppMode",
+        mode: newMode,
+        lastParam: lastParam
+      }, response => {
+        // Check for runtime.lastError first
+        if (chrome.runtime.lastError) {
+          console.error("Runtime error:", chrome.runtime.lastError);
+          reject(new Error(chrome.runtime.lastError.message));
+          return;
+        }
+        
+        // Handle case when response is undefined
+        if (!response) {
+          console.warn("No response received from background script");
+          resolve({ success: true, message: "Mode updated (no confirmation)" });
+          return;
+        }
+
+        if (response.error) {
+          reject(new Error(response.error));
+        } else {
+          resolve(response);
+        }
+      });
+    } catch (err) {
+      console.error("Error sending message:", err);
+      reject(err);
+    }
+  });
+}

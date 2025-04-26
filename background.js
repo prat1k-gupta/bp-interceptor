@@ -7,123 +7,6 @@
 
 import { parseToFsFormInput, snakeToTitleCase } from "./helper.js";
 
-// /**
-//  * Truncates a string to a maximum length while preserving start and end parts
-//  * @param {string} str - The string to truncate
-//  * @param {number} maxLength - Maximum length of the resulting string
-//  * @param {number} startChars - Number of characters to keep from start
-//  * @param {number} endChars - Number of characters to keep from end
-//  * @returns {string} Truncated string
-//  */
-// function truncateString(str, maxLength = 100, startChars = 40, endChars = 40) {
-//     if (!str) return "";
-//     if (str.length <= maxLength) return str;
-
-//     const separator = "...";
-//     const separatorLength = separator.length;
-
-//     // Adjust start and end chars if they're too large
-//     const totalPreservedChars = startChars + endChars + separatorLength;
-//     if (totalPreservedChars > maxLength) {
-//         const availableChars = maxLength - separatorLength;
-//         startChars = Math.floor(availableChars / 2);
-//         endChars = availableChars - startChars;
-//     }
-
-//     const startStr = str.slice(0, startChars);
-//     const endStr = str.slice(-endChars);
-
-//     return `${startStr}${separator}${endStr}`;
-// }
-
-// /**
-//  * Parses flow data into the format required for FS form inputs
-//  * @param {Object} flowData - The flow data to parse
-//  * @param {string} samplingExpId - The sampling experience ID
-//  * @returns {Object} Formatted data for form submission
-//  */
-// function parseToFsFormInput(flowData, samplingExpId) {
-//     // Extract the main flow data
-//     const flow = flowData.data;
-
-//     // Create the base structure
-//     const formInput = {
-//         "0": {
-//             "json": {
-//                 "name": flow.name,
-//                 "digitalExperienceId": samplingExpId, // Use the provided sampling experience ID
-//                 "pages": [],
-//                 "termsAndConditions": [
-//                     {
-//                         "title": "Privacy Policy",
-//                         "text": flow.description || "By proceeding, you agree to our terms and conditions."
-//                     }
-//                 ],
-//                 "colors": {
-//                     "btn": {
-//                         "text": "#FFFFFF",
-//                         "background": "#052762"
-//                     },
-//                     "input": {
-//                         "text": "#000000",
-//                         "border": "#D1D5DB"
-//                     },
-//                     "text_primary": "#111827",
-//                     "text_secondary": "#6B7280"
-//                 },
-//                 "validTill": flow.updatedAt
-//             }
-//         }
-//     };
-
-//     // Group questions by type for better organization
-//     const textQuestions = [];
-//     const selectQuestions = [];
-
-//     flow.questions.forEach((question, idx) => {
-//         const truncatedLabel = truncateString(question.label || question.message?.error || question.description || "");
-
-//         if (question.type === "question") {
-//             // Handle text input questions
-//             textQuestions.push({
-//                 type: "text",
-//                 subType: "short",
-//                 title: `${truncatedLabel}`,
-//                 placeholder: question.example || `Enter ${question.name}`,
-//                 description: question.label || question.message.error || question.description || ""
-//             });
-//         } else if (question.type === "button" && question.options && question.options.length > 0) {
-//             // Handle selection questions
-//             selectQuestions.push({
-//                 type: "select",
-//                 subType: "single",
-//                 title: `${truncatedLabel}`,
-//                 description: question.label || question.message.error || question.description || "",
-//                 options: question.options.map(opt => opt.value)
-//             });
-//         }
-//     });
-
-//     // Create pages structure
-//     formInput[0].json.pages = [
-//         {
-//             title: "Text Questions",
-//             description: "Please fill in the following questions",
-//             questions: textQuestions
-//         },
-//         {
-//             title: "Select Questions",
-//             description: "Please select the following questions",
-//             questions: selectQuestions,
-//             nextBtnText: "Submit"
-//         }
-//     ];
-
-//     console.log('Form input:', formInput);
-
-//     return formInput;
-// }
-
 console.log("BotPenguin API Interceptor: Background script loaded and active");
 
 // Store captured requests in extension's storage instead of memory
@@ -140,14 +23,15 @@ chrome.runtime.onInstalled.addListener(() => {
     agencyDetails: {},           // Store agency details
     authToken: null,             // Store auth token
     lastUpdated: null,           // Timestamp of last update
-    requestProcessed: {}         // Track which requests we've already processed
+    requestProcessed: {},        // Track which requests we've already processed
+    appMode: 'dev'               // Default to dev mode
   });
 });
 
 /**
  * Listen for messages from content scripts and popup
  */
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
   // Track when content scripts are loaded
   if (message.action === "contentScriptLoaded") {
     console.log("Content script loaded on:", message.pageUrl);
@@ -160,6 +44,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (sender.tab && sender.tab.id) {
       // You could store this in local storage if needed
       console.log(`Content script active in tab ${sender.tab.id}`);
+    }
+  }
+
+  // Handle app mode toggle between dev and prod
+  if (message.action === "toggleAppMode") {
+    const newMode = message.mode;
+    const lastParam = message.lastParam;
+    console.log(`Switching application mode to: ${newMode}`);
+    console.log(`Last param: ${lastParam}`);
+    try {
+      const result = await handleToggleAppMode(newMode, lastParam);
+      sendResponse(result);
+    } catch (error) {
+      console.error('Error toggling app mode:', error);
+      sendResponse({ error: error.message });
     }
   }
 
@@ -724,5 +623,131 @@ async function handleCopySelectedRowData(page, selectedTexts) {
       return attributeResponse;
     default:
       throw new Error('Invalid page');
+  }
+}
+
+// Handle app mode toggle between dev and prod
+async function handleToggleAppMode(mode, lastParam) {
+  try {
+    if (lastParam !== 'api') {
+      return {
+        success: false,
+        message: 'This feature is only available on the API page.'
+      };
+    }
+    
+    // Get auth token from storage
+    const tokenResult = await chrome.storage.local.get(['authToken']);
+    const authToken = tokenResult.authToken;
+    
+    if (!authToken) {
+      return {
+        success: false,
+        message: 'No authorization token found. Please login to BotPenguin first.'
+      };
+    }
+
+    //Get all the api requests
+    const apiRequestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/get-requests';
+
+    const apiRequestsResponse = await fetch(apiRequestsUrl, {
+      method: 'POST', // Changed from GET to POST based on the body content
+      body: JSON.stringify({ page: 1, limit: 100, createdAt: true, search: '' }),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authToken
+      }
+    });
+
+    if (!apiRequestsResponse.ok) {
+      throw new Error(`API error: ${apiRequestsResponse.status}`);
+    }
+
+    const apiRequestsResponseJson = await apiRequestsResponse.json();
+    const apiRequests = apiRequestsResponseJson.data;
+
+    console.log('API Requests:', apiRequests);
+
+    /*
+       devModeUrlHost: https://sapi.freestand.in/api/v1/
+       prodModeUrlHost: https://api.freestand.in/api/v1/
+       localDevModeUrlHost: http://api.localhost:8080/api/v1/
+    */
+
+    let devModeUrlHost = 'https://sapi.freestand.in/api/v1/'
+    const prodModeUrlHost = 'https://api.freestand.in/api/v1/';
+    const localDevModeUrlHost = 'http://api.localhost:8080/api/v1/';
+
+    devModeUrlHost = localDevModeUrlHost;
+
+    const devModeApiRequests = apiRequests.filter(request => request.url.includes(devModeUrlHost));
+    const prodModeApiRequests = apiRequests.filter(request => request.url.includes(prodModeUrlHost));
+
+    console.log('Dev Mode API Requests:', devModeApiRequests);
+    console.log('Prod Mode API Requests:', prodModeApiRequests);
+
+    //update the api requests
+    const updateApiRequestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/update';
+    
+    let updatedCount = 0;
+
+    if (mode === 'dev') {
+      //update the prod mode api requests to dev mode
+      for (const request of prodModeApiRequests) {
+        //update the url
+        const updatedRequest = { ...request };
+        updatedRequest.url = updatedRequest.url.replace(prodModeUrlHost, devModeUrlHost);
+        
+        const updateApiRequestResponse = await fetch(updateApiRequestsUrl, {
+          method: 'PUT',
+          body: JSON.stringify(updatedRequest),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authToken
+          }
+        });
+        
+        if (updateApiRequestResponse.ok) {
+          updatedCount++;
+        }
+      }
+    } else {
+      //update the dev mode api requests to prod mode
+      for (const request of devModeApiRequests) {
+        //update the url
+        const updatedRequest = { ...request };
+        updatedRequest.url = updatedRequest.url.replace(devModeUrlHost, prodModeUrlHost);
+        
+        const updateApiRequestResponse = await fetch(updateApiRequestsUrl, {
+          method: 'PUT',
+          body: JSON.stringify(updatedRequest),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authToken
+          }
+        });
+        
+        if (updateApiRequestResponse.ok) {
+          updatedCount++;
+        }
+      }
+    }
+
+    // Store the mode in local storage
+    await chrome.storage.local.set({ appMode: mode });
+
+    return {
+      success: true,
+      message: `Successfully updated ${updatedCount} API requests to ${mode} mode.`,
+      stats: {
+        totalApiRequestsUpdated: updatedCount
+      }
+    };
+  } catch (error) {
+    console.error('Error toggling app mode:', error);
+    return {
+      success: false,
+      message: `Error: ${error.message}`
+    };
   }
 }
