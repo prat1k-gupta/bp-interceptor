@@ -307,7 +307,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
  */
 async function handleCreateInteraction(flowData, samplingExpId) {
   try {
-    const url = 'http://localhost:3000/api/trpc/form.createInteractionFromBP?batch=createInteractionFromBP';
+    const url = 'https://sampling.freestand.in/api/trpc/form.createInteractionFromBP?batch=createInteractionFromBP';
 
     // Prepare the request data
 
@@ -339,7 +339,7 @@ async function handleCreateInteraction(flowData, samplingExpId) {
  */
 async function handleCreateCQRAPIs(interactionId) {
   try {
-    const url = 'http://localhost:3000/api/trpc/form.createBotPenguinApis?batch=1createBotPenguinApis';
+    const url = 'https://sampling.freestand.in/api/trpc/form.createBotPenguinApis?batch=1createBotPenguinApis';
 
 
     //get auth token from storage
@@ -403,7 +403,7 @@ async function handleCreateCQRAPIs(interactionId) {
  */
 async function handleUpdateInteraction(interactionId, flowData) {
   try {
-    const url = 'http://localhost:3000/api/trpc/form.updateInteractionFromBP?batch=1updateInteractionFromBP';
+    const url = 'https://sampling.freestand.in/api/trpc/form.updateInteractionFromBP?batch=1updateInteractionFromBP';
 
 
     const formInput = parseToFsFormInput(flowData, '');
@@ -678,9 +678,7 @@ async function handleToggleAppMode(mode, lastParam) {
     const prodModeUrlHost = 'https://api.freestand.in/api/v1/';
     const localDevModeUrlHost = 'http://api.localhost:8080/api/v1/';
 
-    devModeUrlHost = localDevModeUrlHost;
-
-    const devModeApiRequests = apiRequests.filter(request => request.url.includes(devModeUrlHost));
+    const devModeApiRequests = apiRequests.filter(request => request.url.includes(devModeUrlHost) || request.url.includes(localDevModeUrlHost));
     const prodModeApiRequests = apiRequests.filter(request => request.url.includes(prodModeUrlHost));
 
     console.log('Dev Mode API Requests:', devModeApiRequests);
@@ -717,6 +715,8 @@ async function handleToggleAppMode(mode, lastParam) {
         //update the url
         const updatedRequest = { ...request };
         updatedRequest.url = updatedRequest.url.replace(devModeUrlHost, prodModeUrlHost);
+        updatedRequest.url = updatedRequest.url.replace(localDevModeUrlHost, prodModeUrlHost);
+        
         
         const updateApiRequestResponse = await fetch(updateApiRequestsUrl, {
           method: 'PUT',
