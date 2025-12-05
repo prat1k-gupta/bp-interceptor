@@ -53,6 +53,11 @@ document.addEventListener('DOMContentLoaded', function() {
     openTab(evt, 'updateInteraction');
   });
 
+  // Transfer Flow tab
+  document.getElementById('transferFlowTab').addEventListener('click', function(evt) {
+    openTab(evt, 'transferFlow');
+  });
+
   // Setup collapsible functionality for data preview
   document.getElementById('jsonPreviewHeader').addEventListener('click', function() {
     const dataPreview = document.getElementById('dataPreview');
@@ -252,7 +257,7 @@ document.addEventListener('DOMContentLoaded', function() {
    * Displays flow data, token information, and updates button states
    */
   function updateUI() {
-    chrome.storage.local.get(['flowData', 'lastUpdated', 'authToken'], function(result) {
+    chrome.storage.local.get(['flowData', 'lastUpdated', 'authToken', 'previousAuthToken'], function(result) {
       // Update flow data info
       if (result.flowData) {
         document.getElementById('captureStatus').textContent = 'Flow data is ready to use!';
@@ -263,7 +268,12 @@ document.addEventListener('DOMContentLoaded', function() {
           const flowId = result.flowData.data._id || 
                           result.flowData.data.id || 
                           'Unknown';
+
+          const botId = result.flowData.data._bot || 'Unknown';
+          console.log('Bot ID:', botId);
+
           document.getElementById('flowId').textContent = flowId;
+          document.getElementById('botId').textContent = botId;
         } catch (e) {
           document.getElementById('flowId').textContent = 'Unknown';
         }
@@ -336,12 +346,15 @@ document.addEventListener('DOMContentLoaded', function() {
         const maskedToken = token.substring(0, 8) + '...' + token.substring(token.length - 5);
         document.getElementById('authToken').textContent = maskedToken;
         document.getElementById('copyTokenBtn').disabled = false;
-
         //show status badge as active
         const statusBadge = document.getElementById('status-badge');
         statusBadge.textContent = 'Active';
         statusBadge.classList.add('active');
         statusBadge.classList.remove('inactive');
+        // previous token masked display
+        const prevMasked = result.previousAuthToken ? (result.previousAuthToken.substring(0, 8) + '...' + result.previousAuthToken.substring(result.previousAuthToken.length - 5)) : '-';
+        const prevMaskedEl = document.getElementById('previousAuthTokenMasked');
+        if (prevMaskedEl) prevMaskedEl.textContent = prevMasked;
       } else {
         document.getElementById('tokenInfo').style.display = 'none';
         document.getElementById('copyTokenBtn').disabled = true;
@@ -355,10 +368,125 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  // Wire Previous Auth Token controls
+  const saveCurrentAsPreviousBtn = document.getElementById('saveCurrentAsPreviousBtn');
+  const clearPrevBtn = document.getElementById('clearPreviousAuthTokenBtn');
+  if (saveCurrentAsPreviousBtn) {
+    saveCurrentAsPreviousBtn.addEventListener('click', async function() {
+      const statusElement = document.getElementById('status');
+      const { authToken } = await chrome.storage.local.get(['authToken']);
+      if (!authToken) {
+        statusElement.textContent = 'No current token found to save';
+        statusElement.style.color = '#F44336';
+        setTimeout(() => { statusElement.textContent=''; statusElement.style.color=''; }, 3000);
+        return;
+      }
+      await chrome.storage.local.set({ previousAuthToken: authToken });
+      updateUI();
+      statusElement.textContent = 'Saved current token as previous';
+      statusElement.style.color = '#4CAF50';
+      setTimeout(() => { statusElement.textContent=''; statusElement.style.color=''; }, 2000);
+    });
+  }
+  if (clearPrevBtn) {
+    clearPrevBtn.addEventListener('click', async function() {
+      await chrome.storage.local.remove(['previousAuthToken']);
+      updateUI();
+      const statusElement = document.getElementById('status');
+      statusElement.textContent = 'Previous token cleared';
+      statusElement.style.color = '#4CAF50';
+      setTimeout(() => { statusElement.textContent=''; statusElement.style.color=''; }, 2000);
+    });
+  }
+
   // Add input event listener to control button state
   document.getElementById('samplingExpId').addEventListener('input', function() {
     const createFSBtn = document.getElementById('createFSBtn');
     createFSBtn.disabled = !this.value.trim();
+  });
+
+  // Wire Transfer Flow interactions
+  const transferJsonEl = document.getElementById('transferFlowJson');
+  const duplicateBtn = document.getElementById('duplicateFlowBtn');
+  const useCapturedBtn = document.getElementById('useCapturedFlowBtn');
+  const transferStatus = document.getElementById('transferStatus');
+  const transferBotIdInput = document.getElementById('transferBotId');
+
+  // Enable/disable Duplicate button based on textarea
+  function updateDuplicateEnabled() {
+    const hasJson = !!transferJsonEl.value.trim();
+    const hasBot = !!transferBotIdInput.value.trim();
+    duplicateBtn.disabled = !(hasJson && hasBot);
+  }
+
+  transferJsonEl.addEventListener('input', updateDuplicateEnabled);
+  transferBotIdInput.addEventListener('input', updateDuplicateEnabled);
+
+  // Prefill textarea with captured flow JSON
+  useCapturedBtn.addEventListener('click', async function() {
+    try {
+      const { flowData } = await chrome.storage.local.get(['flowData']);
+      if (!flowData) {
+        transferStatus.textContent = 'No captured flow found.';
+        transferStatus.style.color = '#F44336';
+        setTimeout(() => { transferStatus.textContent = ''; transferStatus.style.color = ''; }, 4000);
+        return;
+      }
+      transferJsonEl.value = JSON.stringify(flowData, null, 2);
+      updateDuplicateEnabled();
+      transferStatus.textContent = 'Loaded captured flow JSON.';
+      transferStatus.style.color = '#4CAF50';
+      setTimeout(() => { transferStatus.textContent = ''; transferStatus.style.color = ''; }, 2000);
+    } catch (e) {
+      transferStatus.textContent = 'Failed to load captured flow.';
+      transferStatus.style.color = '#F44336';
+      setTimeout(() => { transferStatus.textContent = ''; transferStatus.style.color = ''; }, 4000);
+    }
+  });
+
+  // Duplicate flow button handler
+  duplicateBtn.addEventListener('click', async function() {
+    const btn = this;
+    const originalText = btn.textContent;
+    transferStatus.textContent = 'Duplicating flow...';
+    transferStatus.style.color = '#666';
+    btn.disabled = true;
+    try {
+      const text = transferJsonEl.value.trim();
+      const toBotId = transferBotIdInput.value.trim();
+      if (!toBotId) {
+        transferStatus.textContent = 'Please enter Target Bot ID';
+        transferStatus.style.color = '#F44336';
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (e) {
+        transferStatus.textContent = 'Invalid JSON. Please fix and try again.';
+        transferStatus.style.color = '#F44336';
+        return;
+      }
+
+      const response = await duplicateFlow(parsed, toBotId);
+      if (response && response.success) {
+        transferStatus.textContent = response.message || 'Flow duplicated successfully!';
+        transferStatus.style.color = '#4CAF50';
+      } else if (response && response.error) {
+        transferStatus.textContent = response.error;
+        transferStatus.style.color = '#F44336';
+      } else {
+        transferStatus.textContent = 'Unknown response from background.';
+        transferStatus.style.color = '#F44336';
+      }
+    } catch (err) {
+      transferStatus.textContent = `Error: ${err.message || 'Failed to duplicate flow'}`;
+      transferStatus.style.color = '#F44336';
+    } finally {
+      updateDuplicateEnabled();
+      btn.textContent = originalText;
+      setTimeout(() => { transferStatus.textContent = ''; transferStatus.style.color = ''; }, 5000);
+    }
   });
   // Add event listener for update interaction button
   document.getElementById('updateInteractionBtn').addEventListener('click', async function() {
@@ -435,12 +563,25 @@ document.addEventListener('DOMContentLoaded', function() {
   modeToggle.addEventListener('change', async function() {
     const newMode = this.checked ? 'prod' : 'dev';
     
+    // Get current URL param if not already set
+    let currentLastParam = lastParam;
+    if (!currentLastParam) {
+      try {
+        const tabs = await chrome.tabs.query({active: true, currentWindow: true});
+        if (tabs.length > 0 && tabs[0].url) {
+          currentLastParam = tabs[0].url.split('/').pop();
+        }
+      } catch (e) {
+        console.warn('Could not get current URL:', e);
+      }
+    }
+    
     // Add a status indicator
     const statusElement = document.getElementById('status');
     statusElement.textContent = `Switching to ${newMode.toUpperCase()} mode...`;
     
     try {
-      const result = await updateAppMode(newMode, lastParam);
+      const result = await updateAppMode(newMode, currentLastParam);
       console.log("Mode update result:", result);
       
       // Update the mode labels
@@ -455,15 +596,16 @@ document.addEventListener('DOMContentLoaded', function() {
       this.checked = !this.checked;
       
       // Show error message
-      statusElement.textContent = `Error: ${error.message}`;
+      const errorMsg = error.message || 'Unknown error occurred';
+      statusElement.textContent = `Error: ${errorMsg}`;
       statusElement.style.color = '#F44336';
     }
     
-    // Clear the status message after 3 seconds
+    // Clear the status message after 5 seconds
     setTimeout(() => {
       statusElement.textContent = '';
       statusElement.style.color = '';
-    }, 3000);
+    }, 5000);
   });
   
   function updateModeLabels(isProdMode) {
@@ -568,26 +710,76 @@ async function updateInteraction(interactionId, flowData) {
 async function updateAppMode(newMode, lastParam) {
   // Send request to background script instead of making API call directly
   return new Promise((resolve, reject) => {
+    // Add a timeout to handle cases where the background script takes too long
+    const timeout = setTimeout(() => {
+      reject(new Error('Request timed out. The operation may still be processing. Please wait a moment and check the results.'));
+    }, 60000); // 60 second timeout
+    
     try {
       chrome.runtime.sendMessage({
         action: "toggleAppMode",
         mode: newMode,
         lastParam: lastParam
       }, response => {
+        clearTimeout(timeout);
+        
         // Check for runtime.lastError first
         if (chrome.runtime.lastError) {
           console.error("Runtime error:", chrome.runtime.lastError);
-          reject(new Error(chrome.runtime.lastError.message));
+          const errorMsg = chrome.runtime.lastError.message;
+          // Handle the specific "message port closed" error
+          if (errorMsg.includes('message port closed') || errorMsg.includes('port closed')) {
+            reject(new Error('Connection to background script was lost. The operation may still be processing. Please wait a moment and try again.'));
+          } else {
+            reject(new Error(errorMsg));
+          }
           return;
         }
         
         // Handle case when response is undefined
         if (!response) {
           console.warn("No response received from background script");
-          resolve({ success: true, message: "Mode updated (no confirmation)" });
+          reject(new Error('No response received from background script. The operation may still be processing.'));
           return;
         }
 
+        if (response.error) {
+          reject(new Error(response.error));
+        } else if (response.success === false) {
+          reject(new Error(response.message || response.error || 'Operation failed'));
+        } else {
+          resolve(response);
+        }
+      });
+    } catch (err) {
+      clearTimeout(timeout);
+      console.error("Error sending message:", err);
+      reject(err);
+    }
+  });
+}
+
+/**
+ * Ask background to duplicate a flow on the current BotPenguin bot
+ * @param {Object} flowJson - The source flow JSON
+ * @returns {Promise}
+ */
+async function duplicateFlow(flowJson, toBotId) {
+  return new Promise((resolve, reject) => {
+    try {
+      chrome.runtime.sendMessage({
+        action: 'duplicateFlow',
+        flowJson,
+        toBotId
+      }, (response) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+          return;
+        }
+        if (!response) {
+          resolve({ success: true, message: 'Requested duplication (no confirmation).' });
+          return;
+        }
         if (response.error) {
           reject(new Error(response.error));
         } else {
@@ -595,7 +787,6 @@ async function updateAppMode(newMode, lastParam) {
         }
       });
     } catch (err) {
-      console.error("Error sending message:", err);
       reject(err);
     }
   });

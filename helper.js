@@ -136,3 +136,180 @@ export function snakeToTitleCase(input) {
       .join(' ').trim();
   }
   
+/**
+ * Get saved BotPenguin auth token from storage
+ * @returns {Promise<string>} Bearer token
+ */
+export async function getAuthToken() {
+    const tokenResult = await chrome.storage.local.get(['authToken']);
+    const authToken = tokenResult.authToken;
+    if (!authToken) {
+        throw new Error('No authorization token found. Please login to BotPenguin first.');
+    }
+    return authToken;
+}
+
+/**
+ * Fetch API requests from BotPenguin
+ * @param {number} page
+ * @param {number} limit
+ * @param {string} search
+ * @returns {Promise<Array>} Array of API requests
+ */
+export async function getApiRequests(page = 1, limit = 100, search = '', tokenOverride) {
+    const authToken = tokenOverride || await getAuthToken();
+    const url = 'https://api.v7.botpenguin.com/integrations/api-requests/get-requests';
+    const response = await fetch(url, {
+        method: 'POST',
+        body: JSON.stringify({ page, limit, createdAt: true, search }),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authToken
+        }
+    });
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Unable to read error response');
+        throw new Error(`API error: ${response.status} - ${response.statusText}. URL: ${url}. Response: ${errorText}`);
+    }
+    const json = await response.json();
+    return json.data || [];
+}
+
+/**
+ * Create an API request on BotPenguin
+ * @param {Object} requestBody
+ * @returns {Promise<Object>} API response JSON
+ */
+export async function createApiRequest(requestBody, tokenOverride) {
+    const authToken = tokenOverride || await getAuthToken();
+    console.log("tokenOverride", tokenOverride)
+    console.log("createAPIRequest authToken", authToken)
+    const url = 'https://api.v7.botpenguin.com/integrations/api-requests/create';
+    const response = await fetch(url, {
+        method: 'POST',
+        body: JSON.stringify(requestBody),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authToken
+        }
+    });
+
+    const jsonResponse = await response.json();
+    console.log("CreateApiRequest response:", jsonResponse)
+    return await jsonResponse;
+}
+
+/**
+ * Fetch attributes from BotPenguin
+ * @returns {Promise<Array>} Array of attributes
+ */
+export async function getAttributes(tokenOverride) {
+    const authToken = tokenOverride || await getAuthToken();
+    const url = 'https://api.v7.botpenguin.com/inbox/attributes';
+    const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authToken
+        }
+    });
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Unable to read error response');
+        throw new Error(`API error: ${response.status} - ${response.statusText}. URL: ${url}. Response: ${errorText}`);
+    }
+    const json = await response.json();
+
+    console.log("Attributes", json.data)
+    return json.data || [];
+}
+
+/**
+ * Create an attribute on BotPenguin
+ * @param {Object} attribute
+ * @returns {Promise<Object>} API response JSON
+ */
+export async function createAttribute(attribute, tokenOverride) {
+    const authToken = tokenOverride || await getAuthToken();
+    console.log("authToken", authToken)
+    const url = 'https://api.v7.botpenguin.com/inbox/attributes';
+
+    const requestBody = {
+        method: 'POST',
+        body: JSON.stringify(attribute),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': authToken
+        }
+    }
+
+    console.log("request body", requestBody)
+    const response = await fetch(url, requestBody);
+
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => 'Unable to read error response');
+        throw new Error(`API error: ${response.status} - ${response.statusText}. URL: ${url}. Response: ${errorText}`);
+    }
+    const jsonResponse = await response.json();
+    return jsonResponse;
+}
+
+/**
+ * Fetch API requests by a set of IDs
+ * Note: BP API doesn't expose a direct get-by-id list endpoint; we fetch and filter
+ * @param {string[]} apiIds
+ * @returns {Promise<Array>} Filtered API request objects
+ */
+export async function fetchApiRequestsByIds(apiIds, tokenOverride) {
+    if (!Array.isArray(apiIds) || apiIds.length === 0) return [];
+    const all = await getApiRequests(1, 100, '', tokenOverride);
+    const idSet = new Set(apiIds.map(String));
+    return all.filter(item => idSet.has(String(item._id)) || idSet.has(String(item.id)));
+}
+
+/**
+ * Fetch attributes by a set of IDs
+ * @param {string[]} attributeIds
+ * @returns {Promise<Array>} Filtered attribute objects
+ */
+export async function fetchAttributesByIds(attributeIds, tokenOverride) {
+    if (!Array.isArray(attributeIds) || attributeIds.length === 0) return [];
+    const all = await getAttributes(tokenOverride);
+    const idSet = new Set(attributeIds.map(String));
+    return all.filter(item => idSet.has(String(item._id)) || idSet.has(String(item.id)));
+}
+
+/**
+ * Prepare an attribute object for creation by removing server-managed fields
+ * and adjusting unique fields
+ * @param {Object} attribute
+ * @returns {Object}
+ */
+export function prepareAttributeForCreate(attribute) {
+    const clone = { ...attribute };
+    delete clone._id;
+    delete clone.id;
+    delete clone.createdAt;
+    delete clone.updatedAt;
+    delete clone.__v;
+    delete clone._user;
+    delete clone.hide;
+    return clone;
+}
+
+/**
+ * Prepare an API request object for creation by removing server-managed fields
+ * and adjusting unique fields
+ * @param {Object} request
+ * @returns {Object}
+ */
+export function prepareApiRequestForCreate(request) {
+    const clone = { ...request };
+    delete clone._id;
+    delete clone.id;
+    delete clone.createdAt;
+    delete clone.updatedAt;
+    delete clone.__v;
+    delete clone._customer;
+    return clone;
+}
+  

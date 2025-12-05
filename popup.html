@@ -720,6 +720,7 @@
     <button class="tab-button active" id="createFlowTab">Create Flow on FS</button>
     <button class="tab-button" id="tab2Button">Create CQR APIs</button>
     <button class="tab-button" id="updateInteractionTab">Update Interaction</button>
+    <button class="tab-button" id="transferFlowTab">Transfer Flow</button>
   </div>
 
   <!-- Create Flow Tab -->
@@ -744,6 +745,17 @@
       <div class="token-display">
         <span class="info-label">Auth Token:</span>
         <div id="authToken" class="token-value">-</div>
+      </div>
+      <div class="token-display">
+        <div class="button-group" style="margin-top:6px;">
+          <button id="saveCurrentAsPreviousBtn" class="secondary-button">Save Current Token as Previous</button>
+          <button id="clearPreviousAuthTokenBtn" class="secondary-button">Clear Previous</button>
+        </div>
+        <div id="previousAuthTokenMasked" class="token-value" style="margin-top:6px;">-</div>
+      </div>
+      <div class="token-display">
+        <span class="info-label">Bot ID:</span>
+        <div id="botId" class="token-value">-</div>
       </div>
     </div>
 
@@ -824,6 +836,33 @@
       </div>
 
       <div id="updateStatus" class="status-message"></div>
+    </div>
+  </div>
+
+  <!-- Transfer Flow Tab -->
+  <div id="transferFlow" class="tab-content">
+    <div style="padding: 15px;">
+      <h3 style="color: #4285f4; margin: 10px 0 10px; font-size: 18px;">Transfer Flow</h3>
+      <div class="steps-container">
+        <ol class="steps-list">
+          <li>Copy the source bot's flow JSON (or use captured one).</li>
+          <li>Switch to the target bot in BotPenguin.</li>
+          <li>Click Duplicate Flow to create it on the target bot.</li>
+        </ol>
+      </div>
+
+      <label class="input-label" for="transferBotId">Target Bot ID</label>
+      <input id="transferBotId" class="modern-input" placeholder="Enter target bot_id" />
+
+      <label class="input-label" for="transferFlowJson">Flow JSON</label>
+      <textarea id="transferFlowJson" class="modern-input" placeholder="Paste flow JSON here" style="height: 140px; font-family: monospace; white-space: pre;"></textarea>
+
+      <div class="button-group">
+        <button id="useCapturedFlowBtn" class="secondary-button">Use Captured JSON</button>
+        <button id="duplicateFlowBtn" class="primary-button" disabled>Duplicate Flow</button>
+      </div>
+
+      <div id="transferStatus" class="status-message"></div>
     </div>
   </div>
 

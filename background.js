@@ -5,7 +5,7 @@
  * and captures the response data for further processing.
  */
 
-import { parseToFsFormInput, snakeToTitleCase } from "./helper.js";
+import { parseToFsFormInput, snakeToTitleCase, getApiRequests, createApiRequest, getAttributes, createAttribute, fetchAttributesByIds, fetchApiRequestsByIds, prepareAttributeForCreate, prepareApiRequestForCreate, getAuthToken } from "./helper.js";
 
 console.log("BotPenguin API Interceptor: Background script loaded and active");
 
@@ -31,7 +31,7 @@ chrome.runtime.onInstalled.addListener(() => {
 /**
  * Listen for messages from content scripts and popup
  */
-chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Track when content scripts are loaded
   if (message.action === "contentScriptLoaded") {
     console.log("Content script loaded on:", message.pageUrl);
@@ -39,12 +39,7 @@ chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
 
     // Confirm receipt to the content script
     sendResponse({ status: "received", timestamp: new Date().toISOString() });
-
-    // Track which tabs have content scripts loaded (optional)
-    if (sender.tab && sender.tab.id) {
-      // You could store this in local storage if needed
-      console.log(`Content script active in tab ${sender.tab.id}`);
-    }
+    return false; // Synchronous response
   }
 
   // Handle app mode toggle between dev and prod
@@ -53,16 +48,24 @@ chrome.runtime.onMessage.addListener(async (message, sender, sendResponse) => {
     const lastParam = message.lastParam;
     console.log(`Switching application mode to: ${newMode}`);
     console.log(`Last param: ${lastParam}`);
-    try {
-      const result = await handleToggleAppMode(newMode, lastParam);
-      sendResponse(result);
-    } catch (error) {
-      console.error('Error toggling app mode:', error);
-      sendResponse({ error: error.message });
-    }
+    
+    // Handle async operation
+    handleToggleAppMode(newMode, lastParam)
+      .then(result => {
+        sendResponse(result);
+      })
+      .catch(error => {
+        console.error('Error toggling app mode:', error);
+        sendResponse({ 
+          success: false,
+          error: error.message 
+        });
+      });
+    
+    return true; // Keep the messaging channel open for async responses
   }
 
-  return true; // Keep the messaging channel open for async responses
+  return false; // No handler matched
 });
 
 /**
@@ -74,13 +77,17 @@ chrome.webRequest.onSendHeaders.addListener(
     console.log("BotPenguin API Interceptor: Background script active - monitoring requests to BotPenguin API");
     // console.log("Capturing token", details.url);
     if (details.url.includes('api.v7.botpenguin.com')) {
+      // Ignore requests initiated by the extension itself to avoid overwriting authToken
+      if (details.initiator && details.initiator.includes('chrome-extension')) {
+        return;
+      }
       // Extract the Authorization header
       const authHeader = details.requestHeaders.find(
         header => header.name.toLowerCase() === 'authorization'
       );
 
       if (authHeader) {
-        // Store the bearer token
+        // Only update the current auth token automatically; do not auto-save previousAuthToken
         chrome.storage.local.set({ authToken: authHeader.value });
       }
     }
@@ -260,13 +267,13 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
     });
   }
 
-  if (request.action === "saveAuthToken") {
-    if (request.token) {
-      chrome.storage.local.set({
-        authToken: request.token
-      });
-    }
-  }
+  // if (request.action === "saveAuthToken") {
+  //   if (request.token) {
+  //     chrome.storage.local.set({
+  //       authToken: request.token
+  //     });
+  //   }
+  // }
 
   // Handle API calls from popup.js
   if (request.action === "createInteraction") {
@@ -293,6 +300,13 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
   if (request.action === "copySelectedRowData") {
     console.log("Copying selected row data for page:", request)
     handleCopySelectedRowData(request.page, request.selectedTexts)
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ error: error.message }));
+    return true; // Required for async sendResponse
+  }
+
+  if (request.action === "duplicateFlow") {
+    handleDuplicateFlow(request.flowJson, request.toBotId)
       .then(result => sendResponse(result))
       .catch(error => sendResponse({ error: error.message }));
     return true; // Required for async sendResponse
@@ -363,7 +377,7 @@ async function handleCreateCQRAPIs(interactionId) {
     });
 
     if (!response.ok) {
-      throw new Error(`API error: ${response.status}`);
+      throw new Error(`API error: ${response.status}, Error: ${response.error}`);
     }
     const data = await response.json();
 
@@ -372,7 +386,7 @@ async function handleCreateCQRAPIs(interactionId) {
     if (data.length > 0 && data[0]?.error?.json?.message) {
       const errorMessage = data[0].error.json.message;
       console.log('Error message:', errorMessage);
-      if (!response.ok) {
+      if (!response.ok ) {
         throw new Error(errorMessage);
       }
     }
@@ -447,35 +461,343 @@ async function handleUpdateInteraction(interactionId, flowData) {
   }
 }
 
+
+/**
+ * Recursively collect tag, attribute and API IDs from a flow JSON
+ * @param {Object} root - Flow JSON (either full response.data or minimal flow object)
+ * @returns {{ tagIds: string[], attributeIds: string[], apiIds: string[] }}
+ */
+function collectFlowIdentifiers(root) {
+  const accum = {
+    tagIds: new Set(),
+    attributeIds: new Set(),
+    apiIds: new Set()
+  };
+
+  function walk(node) {
+    if (!node) return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (typeof node !== 'object') return;
+
+    // Capture tag IDs from actionBasedChatResponse.tagIds
+    if (node.actionBasedChatResponse && Array.isArray(node.actionBasedChatResponse.tagIds)) {
+      for (const tagId of node.actionBasedChatResponse.tagIds) {
+        if (tagId != null) accum.tagIds.add(String(tagId));
+      }
+    }
+
+    // Capture attribute IDs from _attribute
+    if (node._attribute) {
+      accum.attributeIds.add(String(node._attribute));
+    }
+
+    // Capture API IDs from apiId
+    if (node.apiId) {
+      accum.apiIds.add(String(node.apiId));
+    }
+
+    // Recurse into object properties
+    for (const key of Object.keys(node)) {
+      const value = node[key];
+      if (value && typeof value === 'object') {
+        walk(value);
+      }
+    }
+  }
+
+  walk(root);
+
+  return {
+    tagIds: Array.from(accum.tagIds),
+    attributeIds: Array.from(accum.attributeIds),
+    apiIds: Array.from(accum.apiIds)
+  };
+}
+
+/** Convenience helpers returning only a specific identifier list */
+function getTagIdsFromFlow(flowJson) {
+  return collectFlowIdentifiers(flowJson).tagIds;
+}
+
+function getAttributeIdsFromFlow(flowJson) {
+  return collectFlowIdentifiers(flowJson).attributeIds;
+}
+
+function getApiIdsFromFlow(flowJson) {
+  return collectFlowIdentifiers(flowJson).apiIds;
+}
+
+/**
+ * Duplicate a BotPenguin flow on the currently selected bot
+ * Minimal transformation: if payload resembles captured flow, try creating a new flow
+ */
+async function handleDuplicateFlow(flowJson, toBotId) {
+  try {
+    // Ensure auth
+    const { authToken } = await chrome.storage.local.get('authToken');
+    if (!authToken) {
+      throw new Error('No authorization token found. Please login to BotPenguin.');
+    }
+
+    // Determine minimal create endpoint and payload
+    // BotPenguin flow create endpoint (assumed):
+    // POST https://api.v7.botpenguin.com/whatsapp-automation/flows/flow
+    // If the pasted JSON is a full fetch response, reduce to data
+    const source = flowJson?.data ? flowJson.data : flowJson?.payload ? flowJson.payload : flowJson
+
+    // Prepare body by removing identifiers that must be unique
+    const { _id, id, createdAt, updatedAt, __v, ...rest } = source || {};
+    const payload = {
+      ...rest,
+      name: rest?.name ? `(Copy) ${rest.name}` : 'Copied Flow',
+      _bot: toBotId
+    };
+
+    // Extract tagIds, attributeIds and apiIds for reference/debugging
+    const { tagIds, attributeIds, apiIds } = collectFlowIdentifiers(payload);
+
+    console.log('Duplicate flow payload:', payload);
+    console.log('Extracted identifiers:', { tagIds, attributeIds, apiIds });
+
+
+    // 1) Pre-create dependent entities (attributes and APIs) by IDs if available
+    const attributeIdMap = new Map(); // oldId -> newId
+    const apiIdMap = new Map(); // oldId -> newId
+    try {
+      // Attributes
+      if (Array.isArray(attributeIds) && attributeIds.length > 0) {
+        console.log("creating attributes")
+        try {
+          const { previousAuthToken } = await chrome.storage.local.get(['previousAuthToken']);
+          const attrsToClone = await fetchAttributesByIds(attributeIds, previousAuthToken);
+          console.log("attributes to clone", attrsToClone)
+
+          // Fetch existing attributes on the target/current bot and index by key
+          const existingAttrs = await getAttributes();
+          const existingByKey = new Map();
+          const normalizeKey = (k) => (k || '').toString().trim().toLowerCase();
+          for (const existing of (existingAttrs || [])) {
+            if (existing && existing.key) {
+              existingByKey.set(normalizeKey(existing.key), String(existing._id || existing.id));
+            }
+          }
+
+          for (const attr of attrsToClone) {
+            const oldId = String(attr._id || attr.id);
+            const key = attr?.key ? String(attr.key) : undefined;
+
+            // If an attribute with the same key already exists on the target bot, reuse it
+            if (key && existingByKey.has(normalizeKey(key))) {
+              const reuseId = existingByKey.get(normalizeKey(key));
+              attributeIdMap.set(oldId, reuseId);
+              console.log(`Reusing existing attribute for key '${key}' -> ${reuseId}`);
+              continue;
+            }
+
+            const body = prepareAttributeForCreate({
+              ...attr,
+              displayName: attr.displayName,
+              key: attr.key
+            });
+            try {
+              const created = await createAttribute(body);
+              const newId = String(created?.data?._id || created?.data?.id || created?._id || created?.id);
+              if (oldId && newId) attributeIdMap.set(oldId, newId);
+            } catch (e) {
+              // If server reports duplicate key, reuse existing
+              if (typeof e?.message === 'string' && e.message.includes('Attribute Key already exist')) {
+                // ensure our existing map is fresh
+                try {
+                  const refreshed = await getAttributes();
+                  for (const ex of (refreshed || [])) {
+                    if (ex && ex.key) existingByKey.set(normalizeKey(ex.key), String(ex._id || ex.id));
+                  }
+                } catch {}
+                if (key && existingByKey.has(normalizeKey(key))) {
+                  const reuseId = existingByKey.get(normalizeKey(key));
+                  attributeIdMap.set(oldId, reuseId);
+                  console.log(`Duplicate key '${key}' detected during create; reusing existing attribute ${reuseId}`);
+                  continue;
+                }
+              }
+              throw e;
+            }
+          }
+        } catch (attrErr) {
+          console.error('Error creating attributes:', {
+            error: attrErr,
+            message: attrErr.message,
+            attributeIds: attributeIds,
+            timestamp: new Date().toISOString()
+          });
+          throw attrErr; // Re-throw to be caught by outer catch
+        }
+      }
+
+      // API Requests
+      if (Array.isArray(apiIds) && apiIds.length > 0) {
+        console.log("creating apis")
+        try {
+          const { previousAuthToken } = await chrome.storage.local.get(['previousAuthToken']);
+
+          console.log("Previous Auth Token", previousAuthToken)
+          console.log("Current Auth Token", await getAuthToken())
+
+          const apisToClone = await fetchApiRequestsByIds(apiIds, previousAuthToken);
+          console.log("api to clone", apisToClone)
+          for (const api of apisToClone) {
+            const oldId = String(api._id || api.id);
+            const body = prepareApiRequestForCreate({
+              ...api,
+              name: api.name
+            });
+            const created = await createApiRequest(body);
+            const newId = String(created?.data?._id || created?.data?.id || created?._id || created?.id);
+            if (oldId && newId) apiIdMap.set(oldId, newId);
+          }
+        } catch (apiErr) {
+          console.error('Error creating API requests:', {
+            error: apiErr,
+            message: apiErr.message,
+            apiIds: apiIds,
+            timestamp: new Date().toISOString()
+          });
+          throw apiErr; // Re-throw to be caught by outer catch
+        }
+      }
+    } catch (depErr) {
+      console.error('Error: failed to pre-create dependent attributes/APIs:', {
+        error: depErr,
+        message: depErr.message,
+        stack: depErr.stack,
+        attributeIds: attributeIds,
+        apiIds: apiIds,
+        timestamp: new Date().toISOString()
+      });
+      console.warn('Warning: failed to pre-create dependent attributes/APIs:', depErr);
+      // Continue with flow duplication; dependencies are optional for now
+      return;
+    }
+
+    console.log("Previous Payload", payload)
+
+    // 2) Update payload to use newly created IDs where referenced
+    function remapIdsInObject(obj) {
+      if (!obj || typeof obj !== 'object') return;
+      if (Array.isArray(obj)) {
+        obj.forEach(remapIdsInObject);
+        return;
+      }
+      // Replace attribute reference keys
+      if (obj._attribute) {
+        const oldVal = String(obj._attribute);
+        if (attributeIdMap.has(oldVal)) obj._attribute = attributeIdMap.get(oldVal);
+      }
+      // Replace api reference keys
+      if (obj.apiId) {
+        const oldVal = String(obj.apiId);
+        if (apiIdMap.has(oldVal)) obj.apiId = apiIdMap.get(oldVal);
+      }
+      // Recurse
+      for (const k of Object.keys(obj)) {
+        const v = obj[k];
+        if (v && typeof v === 'object') remapIdsInObject(v);
+      }
+    }
+    remapIdsInObject(payload);
+
+    // // 3) Normalize next.type values to pass server enum validation
+    // (function normalizeNextTypes(root) {
+    //   const CHANGES = [];
+    //   const VALID = new Set(['goto', 'if_else', 'end', 'next']);
+    //   const SYNONYMS = new Map([
+    //     ['if-else', 'if_else'],
+    //     ['IF-ELSE', 'if_else'],
+    //     ['If-Else', 'if_else']
+    //   ]);
+    //   function fix(node, path) {
+    //     if (!node || typeof node !== 'object') return;
+    //     // normalize a next object
+    //     if (node.next && typeof node.next === 'object') {
+    //       const t = node.next.type;
+    //       if (typeof t === 'string') {
+    //         const trimmed = t.trim();
+    //         if (trimmed === '') {
+    //           delete node.next.type;
+    //           CHANGES.push(`${path}.next.type -> <removed>`);
+    //         } else if (SYNONYMS.has(trimmed)) {
+    //           const mapped = SYNONYMS.get(trimmed);
+    //           if (node.next.type !== mapped) {
+    //             node.next.type = mapped;
+    //             CHANGES.push(`${path}.next.type '${trimmed}' -> '${mapped}'`);
+    //           }
+    //         } else if (!VALID.has(trimmed)) {
+    //           // leave as-is but log to help debugging
+    //           CHANGES.push(`${path}.next.type '${trimmed}' not recognized; leaving as-is`);
+    //         }
+    //       }
+    //     }
+    //     // recurse into options (if any)
+    //     if (Array.isArray(node.options)) {
+    //       node.options.forEach((opt, idx) => fix(opt, `${path}.options.${idx}`));
+    //     }
+    //     // For general traversal over question nodes and nested structures
+    //     if (Array.isArray(node.questions)) {
+    //       node.questions.forEach((q, idx) => fix(q, `questions.${idx}`));
+    //     }
+    //     for (const k of Object.keys(node)) {
+    //       const v = node[k];
+    //       if (v && typeof v === 'object' && k !== 'options' && k !== 'questions') {
+    //         fix(v, `${path}.${k}`);
+    //       }
+    //     }
+    //   }
+    //   fix(root, 'root');
+    //   if (CHANGES.length) console.warn('Normalized next.type changes:', CHANGES);
+    // })(payload);
+
+    console.log("updated payload", payload)
+
+    const url = 'https://api.v7.botpenguin.com/whatsapp-automation/flows/flow';
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': authToken
+      },
+      body: JSON.stringify(payload)
+    });
+
+    console.log('Duplicate flow response:', resp);
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const errMsg = data?.message || `API error: ${resp.status}`;
+      throw new Error(errMsg);
+    }
+
+    return {
+      success: true,
+      message: 'Flow duplicated successfully.',
+      result: data,
+      identifiers: { tagIds, attributeIds, apiIds }
+    };
+  } catch (error) {
+    console.error('Error duplicating flow:', error);
+    throw error;
+  }
+}
+
 /** 
  * Copy selected row data to clipboard for API page
  * @param {string[]} selectedTexts - The selected texts
  * @returns {Promise<Object>} - API response
  */
 async function handleCopySelectedRowDataApi(selectedTexts) {
-
-  //auth token
-  const authToken = await chrome.storage.local.get('authToken');
-
-  if (!authToken.authToken) {
-    throw new Error('No authorization token found for capturing response');
-  }
-
-  //Get all requests 
-  const requestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/get-requests'
-
-  //hit post request to get requests
-  const response = await fetch(requestsUrl, {
-    method: 'POST',
-    body: JSON.stringify({ page: 1, limit: 100, createdAt: true, search: '' }),
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': authToken.authToken
-    }
-  });
-
-  const responseJson = await response.json();
-  const data = responseJson.data;
+  const data = await getApiRequests(1, 100, '');
 
   console.log('API Response:', data);
   console.log('Selected texts:', selectedTexts);
@@ -500,19 +822,7 @@ async function handleCopySelectedRowDataApi(selectedTexts) {
   });
 
   updatedFilteredRequests.forEach(async (request) => {
-    //create these on bp
-    const createRequestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/create'
-
-    const createRequestsResponse = await fetch(createRequestsUrl, {
-      method: 'POST',
-      body: JSON.stringify(request),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authToken.authToken
-      }
-    });
-
-    const createRequestsResponseJson = await createRequestsResponse.json();
+    const createRequestsResponseJson = await createApiRequest(request);
     console.log('Create requests response:', createRequestsResponseJson);
     return createRequestsResponseJson;
   });
@@ -532,26 +842,7 @@ async function handleCopySelectedRowDataApi(selectedTexts) {
  * @returns {Promise<Object>} - API response
  */
 async function handleCopySelectedRowDataAttribute(selectedTexts) {
-  //get all attributes
-  const authToken = await chrome.storage.local.get('authToken');
-
-  if (!authToken.authToken) {
-    throw new Error('No authorization token found for capturing response');
-  }
-
-  const attributesUrl = 'https://api.v7.botpenguin.com/inbox/attributes'
-
-  //hit get request to get attributes
-  const attributesResponse = await fetch(attributesUrl, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': authToken.authToken
-    }
-  });
-
-  const attributesResponseJson = await attributesResponse.json();
-  const attributes = attributesResponseJson.data;
+  const attributes = await getAttributes();
 
   console.log('Attributes:', attributes);
 
@@ -578,19 +869,7 @@ async function handleCopySelectedRowDataAttribute(selectedTexts) {
   });
 
   updatedFilteredAttributes.forEach(async (attribute) => {
-    //create these on bp
-    const createAttributesUrl = 'https://api.v7.botpenguin.com/inbox/attributes'
-
-    const createAttributesResponse = await fetch(createAttributesUrl, {
-      method: 'POST',
-      body: JSON.stringify(attribute),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authToken.authToken
-      }
-    });
-
-    const createAttributesResponseJson = await createAttributesResponse.json();
+    const createAttributesResponseJson = await createAttribute(attribute);
     console.log('Create attributes response:', createAttributesResponseJson);
   });
 
@@ -635,11 +914,11 @@ async function handleToggleAppMode(mode, lastParam) {
         message: 'This feature is only available on the API page.'
       };
     }
-    
+
     // Get auth token from storage
     const tokenResult = await chrome.storage.local.get(['authToken']);
     const authToken = tokenResult.authToken;
-    
+
     if (!authToken) {
       return {
         success: false,
@@ -686,7 +965,7 @@ async function handleToggleAppMode(mode, lastParam) {
 
     //update the api requests
     const updateApiRequestsUrl = 'https://api.v7.botpenguin.com/integrations/api-requests/update';
-    
+
     let updatedCount = 0;
 
     if (mode === 'dev') {
@@ -695,7 +974,7 @@ async function handleToggleAppMode(mode, lastParam) {
         //update the url
         const updatedRequest = { ...request };
         updatedRequest.url = updatedRequest.url.replace(prodModeUrlHost, devModeUrlHost);
-        
+
         const updateApiRequestResponse = await fetch(updateApiRequestsUrl, {
           method: 'PUT',
           body: JSON.stringify(updatedRequest),
@@ -704,7 +983,7 @@ async function handleToggleAppMode(mode, lastParam) {
             'Authorization': authToken
           }
         });
-        
+
         if (updateApiRequestResponse.ok) {
           updatedCount++;
         }
@@ -716,8 +995,8 @@ async function handleToggleAppMode(mode, lastParam) {
         const updatedRequest = { ...request };
         updatedRequest.url = updatedRequest.url.replace(devModeUrlHost, prodModeUrlHost);
         updatedRequest.url = updatedRequest.url.replace(localDevModeUrlHost, prodModeUrlHost);
-        
-        
+
+
         const updateApiRequestResponse = await fetch(updateApiRequestsUrl, {
           method: 'PUT',
           body: JSON.stringify(updatedRequest),
@@ -726,7 +1005,7 @@ async function handleToggleAppMode(mode, lastParam) {
             'Authorization': authToken
           }
         });
-        
+
         if (updateApiRequestResponse.ok) {
           updatedCount++;
         }
